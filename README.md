@@ -15,7 +15,19 @@ cp templates/program.template.md program.md
 ./checks.sh > run.log 2>&1
 ```
 
-`./checks.sh` is the deterministic judge. It syntax-checks the Python tools, validates `program.md`, rejects uncommitted edits to protected files, runs regression detectors in `library/detectors/` against `runs/*.json`, and runs the unit tests. The starter's own `program.md` is a maintenance contract for this template, and `./checks.sh` passes on it.
+`./checks.sh` is the deterministic judge. It syntax-checks the Python tools, validates `program.md`, rejects protected-file edits in the worktree or the latest commit (the root commit is skipped), runs regression detectors in `library/detectors/` against `runs/*.json`, and runs the unit tests. Every stage reports before the script exits, including when an earlier stage failed. The starter's own `program.md` is a maintenance contract for this template, and `./checks.sh` passes on it.
+
+Record the untouched run before editing. `--baseline` stores an empty changed-file list and a `baseline` verdict, which is not a keep:
+
+```bash
+python3 tools/record_run.py \
+  --hypothesis "Untouched tree." \
+  --baseline \
+  --checks-passed \
+  --check-output-file run.log
+```
+
+Use `--checks-failed` when that untouched run exits non-zero.
 
 One attempt:
 
@@ -39,7 +51,7 @@ else
 fi
 ```
 
-`record_run.py` writes `runs/<attempt-id>.json` (commit, branch, hypothesis, diff stats, check output, verdict, timestamp) and appends one row to `results.tsv` (`commit`, `attempt_id`, `status`, `metric`, `summary`). Commit the run record with the attempt. `run.log` and `results.tsv` stay untracked. The script does not merge and does not revert the git commit for you. A revert is a later commit or `git revert`, followed by its own run record.
+`record_run.py` writes `runs/<attempt-id>.json` (commit, branch, hypothesis, diff stats, check output, verdict, timestamp) and appends one row to `results.tsv` (`commit`, `attempt_id`, `status`, `metric`, `summary`). Run it on a clean worktree, after the hypothesis commit and `./checks.sh`, and before writing a lesson. Commit the run record with the attempt. `run.log` and `results.tsv` stay untracked. The script does not merge and does not revert the git commit for you. A revert is a later commit or `git revert`, followed by its own run record. Verdicts are `baseline`, `keep`, `revert`, `discard`, and `escalate`. `python3 tools/scoreboard.py` reads the best numeric metric and leaves `discard` and `revert` rows out of that bar.
 
 The first recorded row is the untouched baseline. Equal or better checks with less code are a keep. A tiny gain that adds ugly complexity is a revert.
 
@@ -50,7 +62,7 @@ Copy `templates/program.template.md` to `program.md` for each new task. The temp
 1. A person states the goal. The active contract is `program.md`: what done means, which files may change, which files are protected, which commands decide, how many attempts are allowed, and which decisions escalate.
 2. An implementer (a cloud coding agent, Codex, Claude Code, Cursor, or a local session) works on a branch. One hypothesis, one commit, one run record. Alternatives stay in git history instead of being overwritten in place.
 3. `./checks.sh` runs. Passing checks are the only basis for a `keep` verdict.
-4. If the checks fail, or a keep was recorded without passing checks, classify the failure. `library/taxonomy.json` splits causes into **model** and **harness**, under `context`, `memory`, `tool_guidance`, `subagent`, `grader`, and `environment`. `tools/diagnose.py` appends the classification and, when a probe supports it, a lesson.
+4. If the checks fail, or a keep was recorded without passing checks, classify the failure. `library/taxonomy.json` splits causes into **model** and **harness**, under `context`, `memory`, `tool_guidance`, `subagent`, `grader`, and `environment`. `tools/diagnose.py` appends the classification and, when a probe supports it, a lesson. `tools/diagnose.py --lesson-only` records a lesson from a win or a simplification without a failure classification.
 5. Harness-side failures can go through Propose–Probe–Compose (`harness/README.md`). Probe the base harness and the candidate on the same task. `tools/blind_select.py` anonymizes the diffs and check outputs so the choice is about the deliverable. Keeping the base harness is allowed. Safeguards for that pass: `ANSWER_FREE`, `EVIDENCE_BOUNDARY`, `KEEP_BASE` (`harness/safeguards.md`).
 6. A lesson (`cue`, `lesson`, `evidence`, `task_id`, `outcome`) lands in `library/lessons/lessons.jsonl`. A detector that should fire on later attempts lands in `library/detectors/` as `detect(run) -> bool`.
 7. Optionally, a local OpenJev server answers typed questions (was verification run, merge-risk score). Its output is advice. Calibrate it on labeled runs before treating a probability as informative. The tests and a human still decide.
@@ -83,8 +95,8 @@ The files in this repository tell agents not to merge, push the default branch, 
 | `templates/program.template.md` | Contract to copy for the next task. |
 | `AGENTS.md` | Rules for coding agents. |
 | `harness/` | Eight editable components plus safeguard notes. |
-| `checks.sh` | Syntax, protected-file guard, detectors, unit tests. |
-| `tools/` | `record_run`, `run_detectors`, `diagnose`, `blind_select`, `openjev_check`, `calibrate_openjev`. |
+| `checks.sh` | Syntax, protected-file guard, detectors, unit tests, report. Every stage runs. |
+| `tools/` | `record_run`, `scoreboard`, `run_detectors`, `diagnose`, `blind_select`, `openjev_check`, `calibrate_openjev`. |
 | `library/` | Taxonomy, detectors, lessons, classifications. |
 | `runs/` | Attempt records. Empty in the starter. |
 | `examples/sample_run.json` | Fixture used by the unit tests. |

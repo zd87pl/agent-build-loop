@@ -12,7 +12,7 @@ Starter detectors:
 
 | Module | Fires when |
 | --- | --- |
-| `unverified_claim.py` | The verdict is `keep`, or `claimed_done` is true, and `checks_passed` is not true. |
-| `protected_file_touched.py` | A changed path matches a protected path or glob from `program.md`, or from the run's `protected_files` list. |
+| `unverified_claim.py` | The verdict is `keep`, or `claimed_done` is true, and `checks_passed` is not true. `baseline` and `discard` are not success claims, so a baseline or a discard with `checks_passed` false does not match. |
+| `protected_file_touched.py` | A changed path matches a protected path or glob from `program.md`, or from the run's `protected_files` list. `baseline` records are ignored, so a bootstrap commit cannot fail later runs. |
 
 Add a detector when the same failure shows up in more than one attempt and you can state it as a pure function of the run record. Name the module after the pattern. Skip names that start with `_`.

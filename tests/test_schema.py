@@ -20,6 +20,20 @@ class SchemaTests(unittest.TestCase):
         self.assertTrue(any("verdict" in problem for problem in problems))
         self.assertTrue(any("timestamp" in problem for problem in problems))
 
+    def test_baseline_and_discard_are_valid_verdicts(self) -> None:
+        self.assertEqual(validate_run(run_record(verdict="baseline", checks_passed=True)), [])
+        self.assertEqual(validate_run(run_record(verdict="discard", checks_passed=False)), [])
+        self.assertEqual(
+            validate_run(
+                run_record(
+                    verdict="baseline",
+                    checks_passed=True,
+                    diff_stats={"files_changed": [], "insertions": 0, "deletions": 0},
+                )
+            ),
+            [],
+        )
+
     def test_lesson_outcomes(self) -> None:
         lesson = {
             "cue": "A cue.",

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import re
 
-VERDICTS = ("keep", "revert", "escalate")
+# baseline is the untouched tree, not a keep.
+# discard is an abandoned attempt. Pair it with checks_passed false when
+# the checks did not pass. Neither verdict is a success claim.
+VERDICTS = ("keep", "revert", "escalate", "baseline", "discard")
 LESSON_OUTCOMES = ("helped", "hurt", "no_observed_effect", "confounded")
 RUN_REQUIRED = (
     "attempt_id",

@@ -18,7 +18,7 @@ The first action on a task is an untouched run. Do not edit yet.
 ./checks.sh > run.log 2>&1
 ```
 
-Record that baseline with `python3 tools/record_run.py` before the first hypothesis. Later attempts are compared with that row.
+Record that baseline with `python3 tools/record_run.py --baseline` before the first hypothesis. A baseline is not a keep. It stores an empty changed-file list, so the bootstrap commit does not trip `protected_file_touched`. Later attempts are compared with that row. `discard` and `revert` rows are not the metric bar (`python3 tools/scoreboard.py`).
 
 ## Context hygiene
 
@@ -36,10 +36,10 @@ commit	attempt_id	status	metric	summary
 
 - One hypothesis per attempt. Stay inside the editable scope in `program.md`.
 - Do not modify protected files. If the task needs one, stop and escalate.
-- Run `./checks.sh > run.log 2>&1`. Record the attempt with `python3 tools/record_run.py`.
+- Run `./checks.sh > run.log 2>&1`. Record the attempt with `python3 tools/record_run.py` on a clean worktree immediately after committing the hypothesis and running the checks, and before writing a lesson to `library/lessons/lessons.jsonl`. A lesson written first is part of the attempt diff.
 - Equal or better results with less code are a win. Reject a tiny gain that adds ugly complexity.
-- A `keep` verdict requires `checks_passed: true`. If the checks failed, the verdict is `revert` or `escalate`.
-- Classify a failure with `python3 tools/diagnose.py` before editing `harness/`. Use the categories in `library/taxonomy.json` (`context`, `memory`, `tool_guidance`, `subagent`, `grader`, `environment`) and a side of `model` or `harness`.
+- A `keep` verdict requires `checks_passed: true`. If the checks failed, the verdict is `revert`, `discard`, or `escalate`. `baseline` is the untouched first row and is not a keep. `discard` with `checks_passed` false is not an unverified claim.
+- Classify a failure with `python3 tools/diagnose.py` before editing `harness/`. Use the categories in `library/taxonomy.json` (`context`, `memory`, `tool_guidance`, `subagent`, `grader`, `environment`) and a side of `model` or `harness`. Use `--lesson-only` to record a lesson from a win or a simplification without a failure classification.
 - A harness edit is Propose–Probe–Compose: probe the base and the candidate on the same task, then `python3 tools/blind_select.py`. Keeping the base harness is a valid result. See `harness/README.md`.
 - OpenJev (`python3 tools/openjev_check.py`) is advisory and optional. It never replaces `./checks.sh`. If `OPENJEV_URL` is unset, the client skips.
 - Do not merge a pull request, push to the default branch, or deploy. Those are human gates listed in `program.md`.

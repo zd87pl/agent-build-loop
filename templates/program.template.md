@@ -50,9 +50,13 @@ Equal or better results with less code are a win. A tiny gain that adds ugly com
 
 ## Keep / Revert
 
+- **baseline** records the untouched tree before any hypothesis. It is not a keep, and its changed-file list is empty.
 - **keep** when every deterministic check exits 0 and no regression detector matches.
 - **revert** when a check fails, a detector matches, or a protected file would have to change.
+- **discard** records an abandoned attempt. When the checks did not pass, pair it with `checks_passed` false. A discard is not a keep.
 - **escalate** when the budget is spent or a human decision in the next section is required.
+
+`discard` and `revert` rows do not set the metric bar. A faster broken attempt is not the number to beat.
 
 Record each attempt with `python3 tools/record_run.py`. A keep verdict requires the checks to have passed. Recording a verdict does not merge, push, or deploy.
 
