@@ -117,6 +117,8 @@ class RecordRunTests(unittest.TestCase):
     def test_git_identity_is_recorded(self) -> None:
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=ROOT, text=True).strip()
+        # A detached checkout, including GitHub's pull-request merge ref, has no branch name.
+        expected_branch = branch or "HEAD"
         with tempfile.TemporaryDirectory() as tmp:
             code = record_run.main(
                 [
@@ -145,7 +147,51 @@ class RecordRunTests(unittest.TestCase):
             self.assertEqual(code, 0, "record_run should read git identity")
             record = read_json(Path(tmp) / "git-1.json")
             self.assertEqual(record["commit_sha"], sha)
-            self.assertEqual(record["branch"], branch)
+            self.assertEqual(record["branch"], expected_branch)
+
+    def test_detached_head_is_recorded_as_head(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "record@example.com")
+            self._git(root, "config", "user.name", "Record Test")
+            (root / "README.md").write_text("hello\n", encoding="utf-8")
+            self._git(root, "add", "README.md")
+            self._git(root, "commit", "-m", "init")
+            self._git(root, "checkout", "--detach")
+            runs = root / "out"
+            code = record_run.main(
+                [
+                    "--hypothesis",
+                    "Record a detached checkout.",
+                    "--verdict",
+                    "revert",
+                    "--checks-failed",
+                    "--task-id",
+                    "fixture",
+                    "--attempt-id",
+                    "detached-1",
+                    "--changed-file",
+                    "README.md",
+                    "--insertions",
+                    "1",
+                    "--deletions",
+                    "0",
+                    "--no-diff",
+                    "--runs-dir",
+                    str(runs),
+                    "--root",
+                    str(root),
+                ]
+            )
+            self.assertEqual(code, 0)
+            record = read_json(runs / "detached-1.json")
+            self.assertEqual(record["branch"], "HEAD")
+            self.assertEqual(validate_run(record), [])
+
+    @staticmethod
+    def _git(root: Path, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
 
     def test_numstat_parser(self) -> None:
         files, insertions, deletions = parse_numstat("3\t1\tREADME.md\n-\t-\tbin.dat\n")
