@@ -1,0 +1,20 @@
+{
+  "attempt_id": "baseline-routing-layer",
+  "branch": "cursor/task-routing-layer-006b",
+  "check_output": "== syntax ==\n== program contract and protected files ==\nprotected-file guard: ok\n== regression detectors ==\ntemplate-rough-edges  ok\n  protected_file_touched  clear\n  unverified_claim  clear\n1 run(s), 0 match(es)\n== unit tests ==\n...........................................................................\n----------------------------------------------------------------------\nRan 75 tests in 30.530s\n\nOK\n== report ==\nchecks passed\n",
+  "checks_passed": true,
+  "commit_sha": "3c7379fb67743b36a9c8ed3d78f9357a4f3c6376",
+  "diff": "",
+  "diff_stats": {
+    "deletions": 0,
+    "files_changed": [],
+    "insertions": 0
+  },
+  "hypothesis": "Untouched tree before the task-level routing layer.",
+  "metric": "pass",
+  "program": "program.md",
+  "task_id": "starter",
+  "timestamp": "2026-12-18T20:25:16Z",
+  "verdict": "baseline",
+  "worktree_dirty": false
+}
