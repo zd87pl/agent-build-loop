@@ -2,7 +2,7 @@
 
 A starter repository for a software-building loop. An agent proposes one change, the repository's checks decide, the attempt is kept or reverted, and the record stays in git. Harness files (prompts, guardrails, skills, scripts) can be improved the same way, with a blind comparison and a lesson library. Merging a pull request and deploying stay with a human.
 
-The core tools are Python 3.12 and the standard library. No API key is required to run the loop. OpenJev is an optional local advisory check.
+The core tools are Python 3.12 and the standard library. No API key is required to run the loop. Task routing is standard library too. OpenJev and `imr` are optional hooks.
 
 ## Quickstart
 
@@ -60,7 +60,7 @@ Copy `templates/program.template.md` to `program.md` for each new task. The temp
 ## How the loop runs
 
 1. A person states the goal. The active contract is `program.md`: what done means, which files may change, which files are protected, which commands decide, how many attempts are allowed, and which decisions escalate.
-2. An implementer (a cloud coding agent, Codex, Claude Code, Cursor, or a local session) works on a branch. One hypothesis, one commit, one run record. Alternatives stay in git history instead of being overwritten in place.
+2. An implementer (a cloud coding agent, Codex, Claude Code, Cursor, or a local session) works on a branch. `python3 tools/route_task.py` can name a backend before the edit. That choice is advice. One hypothesis, one commit, one run record. Alternatives stay in git history instead of being overwritten in place.
 3. `./checks.sh` runs. Passing checks are the only basis for a `keep` verdict.
 4. If the checks fail, or a keep was recorded without passing checks, classify the failure. `library/taxonomy.json` splits causes into **model** and **harness**, under `context`, `memory`, `tool_guidance`, `subagent`, `grader`, and `environment`. `tools/diagnose.py` appends the classification and, when a probe supports it, a lesson. `tools/diagnose.py --lesson-only` records a lesson from a win or a simplification without a failure classification.
 5. Harness-side failures can go through Propose–Probe–Compose (`harness/README.md`). Probe the base harness and the candidate on the same task. `tools/blind_select.py` anonymizes the diffs and check outputs so the choice is about the deliverable. Keeping the base harness is allowed. Safeguards for that pass: `ANSWER_FREE`, `EVIDENCE_BOUNDARY`, `KEEP_BASE` (`harness/safeguards.md`).
@@ -94,13 +94,46 @@ The files in this repository tell agents not to merge, push the default branch, 
 | `program.md` | Active bounded task contract. |
 | `templates/program.template.md` | Contract to copy for the next task. |
 | `AGENTS.md` | Rules for coding agents. |
-| `harness/` | Eight editable components plus safeguard notes. |
+| `harness/` | Eight editable components plus safeguard notes. `harness/routing.json` is task-routing config, not a ninth prompt component. |
 | `checks.sh` | Syntax, protected-file guard, detectors, unit tests, report. Every stage runs. |
-| `tools/` | `record_run`, `scoreboard`, `run_detectors`, `diagnose`, `blind_select`, `openjev_check`, `calibrate_openjev`. |
+| `tools/` | `record_run`, `scoreboard`, `run_detectors`, `diagnose`, `blind_select`, `openjev_check`, `calibrate_openjev`, `route_task`. |
 | `library/` | Taxonomy, detectors, lessons, classifications. |
-| `runs/` | Attempt records. Empty in the starter. |
+| `runs/` | Attempt records. `routing.jsonl` is an untracked decision log. |
 | `examples/sample_run.json` | Fixture used by the unit tests. |
 | `tests/` | Unit tests for the tools, detectors, schemas, and `checks.sh`. |
+
+## Task routing
+
+`python3 tools/route_task.py` names one agent backend for a task. The rules scorer ships with the standard library and reads `harness/routing.json`. It does not start an agent, and it does not replace `./checks.sh`.
+
+| Backend | Use |
+| --- | --- |
+| `grok-cloud` | Grok Ultra / Grok Build. Default for an isolated pull request, a ratchet loop, and CI-verified implementation. |
+| `claude-code` | Claude Code Ultra, optionally `imr claude`. Deep refactoring, debugging, security, migration, and architecture. |
+| `gemini-cli` | Gemini CLI / Google Antigravity. Large-context sweeps, cross-repo exploration, and Google ecosystem work. |
+| `openrouter-api` | OpenRouter, optionally behind Weave or `imr`. Cheap parallel probes, batch trace triage, and blind-selection judging. |
+
+Rules are first-match. They can use a regex or keywords, the number of files and directories in the editable scope, a task type, a difficulty from 0 to 1, a minimum or forced agent, and escalation phrases. A `repo_overrides` entry prepends rules for one `owner/name` and can change that repo's default. `--repo`, a `Repo:` hint, and the `origin` remote select it, in that order.
+
+`## Routing` in `program.md` is optional. `Agent: claude-code` or `Routing: gemini-cli` pins a backend. `Agent: auto` does not. `Min agent` raises an automatic choice. `Escalate: yes` flags a human. `Difficulty: 0.4` overrides the scope heuristic.
+
+```bash
+python3 tools/route_task.py --prompt "Security review of the auth migration"
+python3 tools/route_task.py --scorer rules --json
+python3 tools/route_task.py --mode shadow --log
+python3 tools/route_task.py --override claude-code --prompt "Pin this task"
+python3 tools/route_task.py --repo example/legacy-monorepo --prompt "add a comment"
+```
+
+`--mode shadow` prints the route it would choose and leaves the default backend in place, which is useful while calibrating rules. `--log` appends one JSON line to `runs/routing.jsonl` with the backend, tier, scorer, difficulty, and why. Secret-shaped text is redacted. The prompt is not written. The file is gitignored.
+
+`--scorer auto` (the default) tries the optional hooks named in the config, then `rules`.
+
+`imr` is optional. When the `intelligent_model_router` package imports, or `IMR_URL` points at `imr serve`, the router `POST`s the task to `/route` and expects a type plus a score from 0 to 1. `scorers.imr.types` maps that type to a backend and tier. An unknown type uses `scorers.imr.bands`. No package is installed by this repository.
+
+OpenJev is the other optional hook. With `OPENJEV_URL` set, the router asks `POST /v1/systemone` to choose among the configured backends and to answer a yes/no escalation question. The same advisory limits as the attempt check apply: research-only training data, not a substitute for `./checks.sh`.
+
+If either hook is missing, unreachable, or returns an unusable answer, the command falls back to `rules` and puts that fallback in `why`. Exit 0 means a decision was produced, including a fallback or an escalation flag. Exit 1 means the config, the hint, or the input could not be routed. Exit 2 is a bad flag.
 
 ## Optional OpenJev check
 

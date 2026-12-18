@@ -67,3 +67,18 @@ Record each attempt with `python3 tools/record_run.py`. A keep verdict requires 
 - Deploying or publishing
 - Changing a protected file
 - Spending the attempt budget without a keep
+
+## Routing
+
+<!-- Optional. tools/route_task.py reads this section. It is not a deterministic check.
+     Example pins, kept in a comment so they do not route this task:
+- Agent: claude-code
+- Task type: architecture
+- Difficulty: 0.8
+- Min agent: claude-code
+- Escalate: no
+-->
+
+A value of auto leaves the backend to `harness/routing.json`. Set Agent or Routing to a backend id to pin one. Min agent is a floor under an automatic choice. Task type and Difficulty override the heuristic when you set them.
+
+- Agent: auto

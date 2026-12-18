@@ -9,7 +9,7 @@ Use this skill for one hypothesis on the task in `program.md`.
 
 ## Steps
 
-1. Read `program.md`. Confirm the objective, the editable paths, the protected paths, the checks, the budget, and the simplicity criterion.
+1. Read `program.md`. Confirm the objective, the editable paths, the protected paths, the checks, the budget, and the simplicity criterion. `python3 tools/route_task.py` can name a backend first. That choice does not replace `./checks.sh`.
 2. If this task has no baseline yet, run `./checks.sh > run.log 2>&1` on the untouched tree and record it with `--baseline` before any edit. That verdict is not a keep.
 3. State the hypothesis in one sentence. Prefer a simpler change that matches or beats the baseline.
 4. Edit only editable files. Stop if the hypothesis needs a protected file.

@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "description": "Task-level agent routing. The rules scorer is Python standard library only. imr and OpenJev are optional hooks. Rules are first-match. A repo override prepends its rules and may replace the default backend.",
+  "default_backend": "grok-cloud",
+  "default_tier": "standard",
+  "default_task_type": "implementation",
+  "strength": ["openrouter-api", "grok-cloud", "gemini-cli", "claude-code"],
+  "auto": {
+    "order": ["imr", "openjev"]
+  },
+  "backends": {
+    "grok-cloud": {
+      "title": "Grok Ultra / Grok Build",
+      "summary": "Isolated GitHub pull requests, ratchet loops, and CI-verified implementation.",
+      "tier": "standard",
+      "command": "grok-cloud",
+      "tiers": {
+        "standard": "grok-cloud",
+        "high": "grok-cloud --high"
+      }
+    },
+    "claude-code": {
+      "title": "Claude Code Ultra",
+      "summary": "Deep local refactoring, tricky debugging, and security, migration, or architecture work. Optionally via imr claude.",
+      "tier": "high",
+      "command": "claude",
+      "tiers": {
+        "standard": "claude",
+        "high": "imr claude"
+      }
+    },
+    "gemini-cli": {
+      "title": "Gemini CLI / Google Antigravity",
+      "summary": "Large-context repository sweeps, cross-repo exploration, multi-file analysis, and Google ecosystem work.",
+      "tier": "high",
+      "command": "gemini",
+      "tiers": {
+        "standard": "gemini",
+        "high": "gemini"
+      }
+    },
+    "openrouter-api": {
+      "title": "OpenRouter",
+      "summary": "Cheap parallel probes, AutoFA-style batch trace triage, and blind-selection judging. Optionally behind Weave Router or imr.",
+      "tier": "cheap",
+      "command": "openrouter",
+      "tiers": {
+        "cheap": "openrouter",
+        "standard": "openrouter",
+        "judge": "openrouter"
+      }
+    }
+  },
+  "task_types": [
+    {"id": "security", "keywords": ["security", "vulnerability", "authn", "authz"]},
+    {"id": "migration", "keywords": ["migration", "migrate"]},
+    {"id": "architecture", "keywords": ["architecture"]},
+    {"id": "refactor", "keywords": ["refactor", "refactoring"]},
+    {"id": "debug", "keywords": ["debug", "debugging"]},
+    {"id": "sweep", "keywords": ["sweep", "cross-repo", "repository-wide", "large context"]},
+    {"id": "probe", "keywords": ["probe", "triage", "blind select", "blind-selection"]},
+    {"id": "implementation", "keywords": ["implement", "implementation"]}
+  ],
+  "scope_bands": [
+    {"max_entries": 3, "difficulty": 0.25},
+    {"max_entries": 8, "difficulty": 0.4},
+    {"max_entries": 16, "difficulty": 0.55},
+    {"max_entries": 24, "difficulty": 0.7},
+    {"max_entries": 100000, "difficulty": 0.85}
+  ],
+  "wide_scope_bonus": 0.05,
+  "difficulty_floors": [
+    {"keywords": ["security", "vulnerability", "migration", "architecture"], "floor": 0.7},
+    {"keywords": ["refactor", "refactoring", "debugging", "debug"], "floor": 0.6},
+    {"keywords": ["sweep", "cross-repo"], "floor": 0.65},
+    {"keywords": ["triage", "probe"], "floor": 0.25}
+  ],
+  "rules": [
+    {
+      "id": "deep-local",
+      "regex": "(?i)\\b(securit\\w*|vulnerabilit\\w*|authn|authz|migrat\\w*|architect\\w*|refactor\\w*|debug\\w*)\\b",
+      "backend": "claude-code",
+      "tier": "high",
+      "reason": "Deep local work belongs on Claude Code: security, migration, architecture, refactoring, or debugging."
+    },
+    {
+      "id": "large-context-sweep",
+      "regex": "(?i)\\b(repository sweeps?|repo sweeps?|cross-repo|large[- ]context|antigravity|google ecosystem|repository-wide|multi-file analysis)\\b",
+      "backend": "gemini-cli",
+      "tier": "high",
+      "task_type": "sweep",
+      "reason": "Large-context sweep, cross-repo exploration, or Google ecosystem work belongs on Gemini."
+    },
+    {
+      "id": "many-files",
+      "min_files": 24,
+      "backend": "gemini-cli",
+      "tier": "high",
+      "task_type": "sweep",
+      "reason": "Scope lists enough files and directories for a large-context pass."
+    },
+    {
+      "id": "cheap-probe",
+      "regex": "(?i)\\b(parallel probes?|batch triage|blind[- ]select\\w*|trace triage|autofa|cheap probes?)\\b",
+      "max_difficulty": 0.85,
+      "backend": "openrouter-api",
+      "tier": "cheap",
+      "task_type": "probe",
+      "reason": "Cheap parallel probe, batch triage, or blind-selection judging belongs on OpenRouter."
+    }
+  ],
+  "escalation": {
+    "keywords": ["deploy to production", "merge this pull request", "push to the default branch"],
+    "regex": "(?i)\\b(deploy to production|merge this pull request|push to the default branch)\\b",
+    "min_difficulty": 0.95
+  },
+  "repo_overrides": {
+    "example/legacy-monorepo": {
+      "default_backend": "claude-code",
+      "default_tier": "standard",
+      "rules": [
+        {
+          "id": "legacy-keyword",
+          "regex": "(?i)\\blegacy\\b",
+          "backend": "claude-code",
+          "tier": "high",
+          "force": true,
+          "task_type": "migration",
+          "reason": "Repository override pins legacy work to Claude Code."
+        }
+      ]
+    }
+  },
+  "scorers": {
+    "imr": {
+      "package": "intelligent_model_router",
+      "url_env": "IMR_URL",
+      "path": "/route",
+      "types": {
+        "implementation": {"backend": "grok-cloud", "tier": "standard"},
+        "feature": {"backend": "grok-cloud", "tier": "standard"},
+        "refactor": {"backend": "claude-code", "tier": "high"},
+        "debug": {"backend": "claude-code", "tier": "high"},
+        "debugging": {"backend": "claude-code", "tier": "high"},
+        "security": {"backend": "claude-code", "tier": "high"},
+        "migration": {"backend": "claude-code", "tier": "high"},
+        "architecture": {"backend": "claude-code", "tier": "high"},
+        "sweep": {"backend": "gemini-cli", "tier": "high"},
+        "exploration": {"backend": "gemini-cli", "tier": "high"},
+        "probe": {"backend": "openrouter-api", "tier": "cheap"},
+        "triage": {"backend": "openrouter-api", "tier": "cheap"},
+        "judge": {"backend": "openrouter-api", "tier": "judge"}
+      },
+      "bands": [
+        {"max": 0.35, "backend": "openrouter-api", "tier": "cheap", "task_type": "probe"},
+        {"max": 0.6, "backend": "grok-cloud", "tier": "standard", "task_type": "implementation"},
+        {"max": 0.8, "backend": "gemini-cli", "tier": "high", "task_type": "sweep"},
+        {"max": 1.0, "backend": "claude-code", "tier": "high", "task_type": "architecture"}
+      ]
+    },
+    "openjev": {
+      "url_env": "OPENJEV_URL",
+      "escalate_at": 0.5
+    }
+  }
+}

@@ -44,6 +44,28 @@ commit	attempt_id	status	metric	summary
 - OpenJev (`python3 tools/openjev_check.py`) is advisory and optional. It never replaces `./checks.sh`. If `OPENJEV_URL` is unset, the client skips.
 - Do not merge a pull request, push to the default branch, or deploy. Those are human gates listed in `program.md`.
 
+## Task routing
+
+`python3 tools/route_task.py` reads `harness/routing.json` and names one agent backend for the task. The router is Python 3.12 standard library only. It does not start an agent, merge, or replace `./checks.sh`.
+
+Backends in the starter config:
+
+- `grok-cloud` — Grok Ultra / Grok Build. Default for an isolated pull request, a ratchet loop, and CI-verified implementation.
+- `claude-code` — Claude Code Ultra, optionally via `imr claude`. Deep refactoring, debugging, security, migration, and architecture.
+- `gemini-cli` — Gemini CLI / Google Antigravity. Large-context sweeps, cross-repo exploration, and Google ecosystem work.
+- `openrouter-api` — OpenRouter, optionally behind Weave or `imr`. Cheap parallel probes, batch trace triage, and blind-selection judging.
+
+`program.md` may carry an optional `## Routing` hint. `Agent:` and `Routing:` pin a backend. `Agent: auto` does not. `Min agent` is a floor. `Escalate: yes` flags a human. Ordered rules match after that hint. A repo override is selected with `--repo owner/name`, a `Repo:` hint, or the `origin` remote.
+
+```bash
+python3 tools/route_task.py --prompt "Security review of the auth migration"
+python3 tools/route_task.py --scorer rules --json
+python3 tools/route_task.py --mode shadow --log
+python3 tools/route_task.py --override claude-code --prompt "Pin this task"
+```
+
+`--scorer auto` tries `imr`, then OpenJev, then `rules`. `imr` runs when `intelligent_model_router` imports or `IMR_URL` points at `imr serve` (`POST /route`) and returns a type plus a score from 0 to 1. The type table in the config picks the backend; a score band is the fallback. OpenJev runs when `OPENJEV_URL` is set: `POST /v1/systemone` with a choice over the backends and a yes/no escalation check. If a hook is missing or errors, the command uses `rules` and writes the fallback into `why`. `--mode shadow` prints the route and leaves the default backend unchanged. `--log` appends scores, reasons, and the backend to `runs/routing.jsonl` and redacts secrets. The prompt is not stored. The log stays untracked.
+
 ## When you finish an attempt
 
 Leave the branch with a commit, a run record under `runs/`, and a check result that matches the verdict. Open a pull request if the contract asked for one. Stop there.

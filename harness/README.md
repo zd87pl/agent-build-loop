@@ -1,6 +1,6 @@
 # Harness
 
-The harness is everything around the model that this repository can edit: instructions, guardrails, memory, tool guidance, subagents, skills, scripts, and plugins. `harness.yaml` lists those eight components. Model weights are not part of the harness.
+The harness is everything around the model that this repository can edit: instructions, guardrails, memory, tool guidance, subagents, skills, scripts, and plugins. `harness.yaml` lists those eight components. Model weights are not part of the harness. `routing.json` is task-routing configuration for `tools/route_task.py`. It is not a ninth prompt component.
 
 `safeguards.md` documents the rules for a pass that edits this tree:
 

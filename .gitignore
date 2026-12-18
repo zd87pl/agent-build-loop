@@ -12,3 +12,4 @@ dist/
 build/
 run.log
 results.tsv
+runs/routing.jsonl
