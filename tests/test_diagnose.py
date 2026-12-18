@@ -125,6 +125,64 @@ class DiagnoseTests(unittest.TestCase):
             self.assertFalse(classifications.exists())
             self.assertFalse(lessons.exists())
 
+    def test_lesson_only_appends_a_win_without_a_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            classifications = Path(tmp) / "classifications.jsonl"
+            lessons = Path(tmp) / "lessons.jsonl"
+            code = diagnose.main(
+                [
+                    "--lesson-only",
+                    "--task-id",
+                    "starter",
+                    "--cue",
+                    "A passing attempt got faster by deleting a branch.",
+                    "--lesson",
+                    "Record the simplification as a lesson without inventing a failure.",
+                    "--outcome",
+                    "helped",
+                    "--evidence",
+                    "attempt-win checks passed and the diff was smaller.",
+                    "--classifications",
+                    str(classifications),
+                    "--lessons",
+                    str(lessons),
+                    "--taxonomy",
+                    str(Path(tmp) / "missing-taxonomy.json"),
+                    "--root",
+                    str(ROOT),
+                ]
+            )
+            self.assertEqual(code, 0)
+            self.assertFalse(classifications.exists())
+            learned = read_jsonl(lessons)
+            self.assertEqual(len(learned), 1)
+            self.assertEqual(validate_lesson(learned[0]), [])
+            self.assertEqual(learned[0]["outcome"], "helped")
+            self.assertEqual(learned[0]["task_id"], "starter")
+
+    def test_lesson_only_rejects_a_partial_lesson(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            classifications = Path(tmp) / "classifications.jsonl"
+            lessons = Path(tmp) / "lessons.jsonl"
+            code = diagnose.main(
+                [
+                    "--lesson-only",
+                    "--task-id",
+                    "starter",
+                    "--cue",
+                    "Only a cue.",
+                    "--classifications",
+                    str(classifications),
+                    "--lessons",
+                    str(lessons),
+                    "--root",
+                    str(ROOT),
+                ]
+            )
+            self.assertEqual(code, 2)
+            self.assertFalse(classifications.exists())
+            self.assertFalse(lessons.exists())
+
     def test_starter_lesson_matches_the_schema(self) -> None:
         rows = read_jsonl(ROOT / "library" / "lessons" / "lessons.jsonl")
         self.assertEqual(len(rows), 1)

@@ -5,6 +5,10 @@ When that key is absent, the detector reads the run's ``program`` path, or
 program.md in the repository root.
 
 True means at least one changed path matches a protected pattern.
+
+A ``baseline`` verdict is the untouched tree. Its changed-file list is
+ignored so a bootstrap commit that adds the contract cannot fail every
+later run.
 """
 
 from __future__ import annotations
@@ -66,8 +70,17 @@ def _files(run: dict) -> list[str]:
     return files
 
 
+def _verdict(run: dict) -> str:
+    verdict = run.get("verdict")
+    if not isinstance(verdict, str):
+        return ""
+    return verdict.strip().lower()
+
+
 def detect(run: dict) -> bool:
     if not isinstance(run, dict):
+        return False
+    if _verdict(run) == "baseline":
         return False
     patterns = _patterns(run)
     if not patterns:

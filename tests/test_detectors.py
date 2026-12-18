@@ -28,6 +28,12 @@ class UnverifiedClaimTests(unittest.TestCase):
         self.assertFalse(unverified(run_record(claimed_done=True, checks_passed=True)))
         self.assertFalse(unverified("not a dict"))
 
+    def test_baseline_and_discard_are_not_unverified_keeps(self) -> None:
+        self.assertFalse(unverified(run_record(verdict="baseline", checks_passed=True)))
+        self.assertFalse(unverified(run_record(verdict="baseline", checks_passed=False)))
+        self.assertFalse(unverified(run_record(verdict="discard", checks_passed=False)))
+        self.assertFalse(unverified(run_record(verdict="BASELINE", checks_passed=False)))
+
     def test_sample_run_is_clear(self) -> None:
         sample = read_json(ROOT / "examples" / "sample_run.json")
         self.assertFalse(unverified(sample))
@@ -68,6 +74,23 @@ class ProtectedFileTests(unittest.TestCase):
         )
         self.assertTrue(protected_touched(touched))
 
+    def test_baseline_does_not_poison_history(self) -> None:
+        poisoned = run_record(
+            verdict="baseline",
+            checks_passed=True,
+            protected_files=["LICENSE"],
+            diff_stats={"files_changed": ["LICENSE", "program.md"], "insertions": 10, "deletions": 0},
+        )
+        self.assertFalse(protected_touched(poisoned))
+        discarded = run_record(
+            verdict="discard",
+            checks_passed=False,
+            protected_files=["LICENSE"],
+            diff_stats={"files_changed": ["README.md"], "insertions": 1, "deletions": 0},
+        )
+        self.assertFalse(protected_touched(discarded))
+        self.assertFalse(unverified(discarded))
+
 
 class RunnerTests(unittest.TestCase):
     def test_match_exits_one_and_clean_sample_exits_zero(self) -> None:
@@ -92,6 +115,33 @@ class RunnerTests(unittest.TestCase):
         )
         self.assertEqual(sample.returncode, 0, sample.stdout + sample.stderr)
         self.assertIn("0 match", sample.stdout)
+
+    def test_baseline_and_discard_do_not_fail_later_runs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write_run(
+                Path(tmp),
+                "baseline.json",
+                run_record(
+                    attempt_id="baseline-1",
+                    verdict="baseline",
+                    checks_passed=True,
+                    protected_files=["LICENSE"],
+                    diff_stats={"files_changed": ["LICENSE"], "insertions": 4, "deletions": 0},
+                ),
+            )
+            write_run(
+                Path(tmp),
+                "discard.json",
+                run_record(
+                    attempt_id="discard-1",
+                    verdict="discard",
+                    checks_passed=False,
+                    protected_files=["LICENSE"],
+                    diff_stats={"files_changed": ["README.md"], "insertions": 1, "deletions": 0},
+                ),
+            )
+            code = run_detectors.main(["--runs-dir", tmp, "--root", str(ROOT)])
+            self.assertEqual(code, 0)
 
     def test_empty_runs_directory_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

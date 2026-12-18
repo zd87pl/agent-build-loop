@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Parse program.md and guard files the contract marks as protected."""
+"""Parse program.md and guard files the contract marks as protected.
+
+The guard looks at uncommitted changes and at the latest commit
+(``HEAD^..HEAD``). The root commit is skipped, because that is where the
+contract and its protected files are introduced. A shallow checkout that
+does not contain the parent object is reported directly. ``git show`` on
+that checkout lists every file, which would mark protected files as edits
+when they were not touched.
+"""
 
 from __future__ import annotations
 
@@ -245,20 +253,115 @@ def is_git_repo(root: Path) -> bool:
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 
-def protected_is_dirty(root: Path, relpath: str) -> bool:
-    """True when a tracked protected file differs from HEAD."""
-    status = _git(root, ["status", "--porcelain", "--", relpath])
-    if status.returncode != 0:
-        return True
-    for line in status.stdout.splitlines():
-        if line.startswith("??"):
+def _parse_name_status(text: str) -> list[str]:
+    """Paths from ``git diff --name-status``, including rename sources."""
+    names: list[str] = []
+    for line in text.splitlines():
+        if not line.strip():
             continue
-        if line.strip():
+        parts = line.split("\t")
+        if len(parts) < 2:
+            continue
+        for path in parts[1:]:
+            cleaned = path.replace("\\", "/").strip()
+            if cleaned.startswith("./"):
+                cleaned = cleaned[2:]
+            if cleaned:
+                names.append(cleaned)
+    return names
+
+
+def _head_commit_parents(root: Path) -> list[str] | None:
+    """Parent SHAs stored on the HEAD commit object.
+
+    ``None`` means HEAD does not exist. An empty list is a root commit.
+    A shallow checkout still stores parent lines on the commit object when
+    the parent objects themselves were not fetched. ``git log --format=%P``
+    hides those parents, so this reads the object.
+    """
+    head = _git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+    if head.returncode != 0:
+        return None
+    payload = _git(root, ["cat-file", "-p", "HEAD"])
+    if payload.returncode != 0:
+        return None
+    parents: list[str] = []
+    for line in payload.stdout.splitlines():
+        if line == "":
+            break
+        if line.startswith("parent "):
+            parent = line.split(None, 1)[1].strip()
+            if parent:
+                parents.append(parent)
+    return parents
+
+
+def _commit_exists(root: Path, rev: str) -> bool:
+    result = _git(root, ["cat-file", "-e", f"{rev}^{{commit}}"])
+    return result.returncode == 0
+
+
+def _diff_name_status(root: Path, *args: str) -> list[str] | None:
+    result = _git(root, ["diff", "--name-status", "--find-renames", *args])
+    if result.returncode != 0:
+        return None
+    return _parse_name_status(result.stdout)
+
+
+def _matches_protected(path: str, patterns: list[str]) -> bool:
+    for pattern in patterns:
+        if path == pattern or path_matches(pattern, path):
             return True
-    diff = _git(root, ["diff", "HEAD", "--", relpath])
-    if diff.returncode != 0:
-        return True
-    return bool(diff.stdout.strip())
+    return False
+
+
+def _protected_diff_problems(root: Path, patterns: list[str]) -> list[str]:
+    """Uncommitted edits plus files changed in ``HEAD^..HEAD``.
+
+    The root commit is skipped. A depth-1 checkout has no parent object;
+    ``git show`` would list every file there, so the guard reports the
+    missing parent instead of inventing a protected-file edit.
+    """
+    problems: list[str] = []
+    uncommitted = _diff_name_status(root, "HEAD")
+    if uncommitted is None:
+        problems.append("protected files cannot be checked against HEAD")
+    else:
+        for path in dict.fromkeys(uncommitted):
+            if _matches_protected(path, patterns):
+                problems.append(f"protected file modified: {path}")
+
+    parents = _head_commit_parents(root)
+    if not parents:
+        return _unique(problems)
+    parent = parents[0]
+    if not _commit_exists(root, parent):
+        problems.append(
+            "protected-file guard cannot diff HEAD^..HEAD: the parent commit is not in this checkout. "
+            "A depth-1 CI checkout needs fetch-depth of 2 or more."
+        )
+        return _unique(problems)
+    committed = _diff_name_status(root, parent, "HEAD")
+    if committed is None:
+        problems.append(
+            "protected-file guard cannot diff HEAD^..HEAD: the parent commit is not in this checkout. "
+            "A depth-1 CI checkout needs fetch-depth of 2 or more."
+        )
+        return _unique(problems)
+    for path in dict.fromkeys(committed):
+        if _matches_protected(path, patterns):
+            problems.append(f"protected file modified: {path}")
+    return _unique(problems)
+
+
+def _unique(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    unique: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique
 
 
 def guard(root: Path, program: Path | None = None) -> list[str]:
@@ -269,16 +372,16 @@ def guard(root: Path, program: Path | None = None) -> list[str]:
     parsed = parse_program(program_path.read_text(encoding="utf-8"))
     problems = validate_program(parsed, strict=True)
     patterns = list(parsed.get("protected") or [])
-    paths, missing = expand_patterns(root, patterns)
+    # Missing paths are reported here. The diff check also sees a protected
+    # path that was deleted, which no longer expands to a file on disk.
+    missing = expand_patterns(root, patterns)[1]
     for pattern in missing:
         problems.append(f"protected path not found: {pattern}")
-    if paths:
+    if patterns:
         if not is_git_repo(root):
             problems.append("not a git repository; protected files cannot be checked")
         else:
-            for relpath in paths:
-                if protected_is_dirty(root, relpath):
-                    problems.append(f"protected file modified: {relpath}")
+            problems.extend(_protected_diff_problems(root, patterns))
     return problems
 
 

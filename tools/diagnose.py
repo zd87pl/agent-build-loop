@@ -4,6 +4,10 @@
 Classifications use library/taxonomy.json. A lesson is appended to
 library/lessons/lessons.jsonl only when cue, lesson, evidence, and outcome
 are all provided. Lessons transfer. They are not a second verdict.
+
+``--lesson-only`` appends that lesson without a failure classification, so a
+win or a simplification has somewhere to go. It does not invent a side or a
+category.
 """
 
 from __future__ import annotations
@@ -44,13 +48,50 @@ def load_taxonomy(path: Path) -> dict:
     return data
 
 
+def _lesson_from_args(args: argparse.Namespace) -> dict[str, str] | None:
+    """Build a lesson dict, or None when no lesson fields were passed.
+
+    Returns the dict when cue, lesson, and outcome are all set. The caller
+    validates it. A partial set is an error and raises ValueError.
+    """
+    cue = args.cue.strip()
+    lesson_text = args.lesson.strip()
+    outcome = args.outcome.strip()
+    bits = [cue, lesson_text, outcome]
+    if args.lesson_only or any(bits):
+        if not all(bits):
+            raise ValueError("a lesson needs --cue, --lesson, and --outcome together")
+    else:
+        return None
+    return {
+        "cue": cue,
+        "lesson": lesson_text,
+        "evidence": args.lesson_evidence.strip() or args.evidence.strip(),
+        "task_id": args.task_id.strip(),
+        "outcome": outcome,
+    }
+
+
+def _append_lesson(path: Path, lesson: dict[str, str]) -> list[str]:
+    problems = validate_lesson(lesson)
+    if problems:
+        return problems
+    append_jsonl(path, lesson)
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Classify a failure and optionally append a lesson.")
-    parser.add_argument("--attempt-id", required=True)
-    parser.add_argument("--task-id", required=True)
-    parser.add_argument("--side", required=True)
-    parser.add_argument("--category", required=True)
-    parser.add_argument("--summary", required=True)
+    parser.add_argument(
+        "--lesson-only",
+        action="store_true",
+        help="Append a cue/lesson/evidence lesson without a failure classification.",
+    )
+    parser.add_argument("--attempt-id", default="")
+    parser.add_argument("--task-id", default="")
+    parser.add_argument("--side", default="")
+    parser.add_argument("--category", default="")
+    parser.add_argument("--summary", default="")
     parser.add_argument("--evidence", default="")
     parser.add_argument("--cue", default="")
     parser.add_argument("--lesson", default="")
@@ -63,6 +104,38 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = (args.root or repo_root()).resolve()
+    if not args.task_id.strip():
+        print("pass --task-id", file=sys.stderr)
+        return 2
+
+    try:
+        lesson = _lesson_from_args(args)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    if args.lesson_only:
+        if lesson is None:
+            print("a lesson needs --cue, --lesson, and --outcome together", file=sys.stderr)
+            return 2
+        problems = _append_lesson(resolve_path(root, args.lessons), lesson)
+        if problems:
+            for problem in problems:
+                print(problem, file=sys.stderr)
+            return 2
+        print(f"lesson appended ({lesson['outcome']})")
+        return 0
+
+    for flag, value in (
+        ("--attempt-id", args.attempt_id),
+        ("--side", args.side),
+        ("--category", args.category),
+        ("--summary", args.summary),
+    ):
+        if not value.strip():
+            print(f"pass {flag}", file=sys.stderr)
+            return 2
+
     taxonomy_path = resolve_path(root, args.taxonomy)
     try:
         taxonomy = load_taxonomy(taxonomy_path)
@@ -81,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
 
     classification = {
         "attempt_id": args.attempt_id,
-        "task_id": args.task_id,
+        "task_id": args.task_id.strip(),
         "side": args.side,
         "category": args.category,
         "summary": args.summary.strip(),
@@ -94,30 +167,19 @@ def main(argv: list[str] | None = None) -> int:
             print(problem, file=sys.stderr)
         return 2
 
-    lesson_bits = [args.cue.strip(), args.lesson.strip(), args.outcome.strip()]
-    if any(lesson_bits) and not all(lesson_bits):
-        print("a lesson needs --cue, --lesson, and --outcome together", file=sys.stderr)
-        return 2
-
-    append_jsonl(resolve_path(root, args.classifications), classification)
-    print(f"classification appended ({args.side}/{args.category})")
-
-    if all(lesson_bits):
-        evidence = args.lesson_evidence.strip() or args.evidence.strip()
-        lesson = {
-            "cue": args.cue.strip(),
-            "lesson": args.lesson.strip(),
-            "evidence": evidence,
-            "task_id": args.task_id,
-            "outcome": args.outcome,
-        }
+    if lesson is not None:
         lesson_problems = validate_lesson(lesson)
         if lesson_problems:
             for problem in lesson_problems:
                 print(problem, file=sys.stderr)
             return 2
+
+    append_jsonl(resolve_path(root, args.classifications), classification)
+    print(f"classification appended ({args.side}/{args.category})")
+
+    if lesson is not None:
         append_jsonl(resolve_path(root, args.lessons), lesson)
-        print(f"lesson appended ({args.outcome})")
+        print(f"lesson appended ({lesson['outcome']})")
     return 0
 
 

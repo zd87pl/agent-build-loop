@@ -4,6 +4,18 @@
 Every attempt keeps its commit, hypothesis, diff, check output, and verdict
 so later tasks can follow the lineage. This script does not keep or revert
 the commit itself. The caller does that, then records the verdict here.
+
+Call it on a clean worktree after the hypothesis commit and ``./checks.sh``,
+and before writing ``library/lessons/lessons.jsonl``. A lesson written first
+is part of the diff this script records.
+
+``--verdict baseline`` (or ``--baseline``) stores an empty changed-file list
+unless ``--changed-file`` is passed. The bootstrap commit adds the contract,
+including protected files; recording those paths would fail
+``protected_file_touched`` on every later run. ``baseline`` is not ``keep``.
+``discard`` is an abandoned attempt and is a safe ``checks_passed: false``
+record. The metric bar that reads ``results.tsv`` lives in
+``tools/scoreboard.py`` and excludes ``discard`` and ``revert``.
 """
 
 from __future__ import annotations
@@ -139,22 +151,37 @@ def git_diff(root: Path, *, dirty: bool) -> dict[str, object]:
 
 def build_record(args: argparse.Namespace, root: Path) -> dict[str, object]:
     captured: dict[str, object] = {}
+    # A baseline is the untouched tree. Auto-captured git show output on a
+    # bootstrap commit lists every file that commit added, including protected
+    # ones. Store an empty change unless the caller passed --changed-file.
+    baseline_blank = args.verdict == "baseline" and args.changed_file is None
     need_identity = args.commit is None or args.branch is None
-    need_diff_stats = args.changed_file is None or args.insertions is None or args.deletions is None
-    need_diff_text = args.diff_file is None and not args.no_diff
+    need_diff_stats = not baseline_blank and (
+        args.changed_file is None or args.insertions is None or args.deletions is None
+    )
+    need_diff_text = not baseline_blank and args.diff_file is None and not args.no_diff
     if need_identity or need_diff_stats or need_diff_text:
         captured.update(git_identity(root))
     if need_diff_stats or need_diff_text:
         captured.update(git_diff(root, dirty=bool(captured.get("worktree_dirty"))))
-    files = list(args.changed_file) if args.changed_file is not None else list(captured.get("files_changed") or [])
-    insertions = args.insertions if args.insertions is not None else int(captured.get("insertions") or 0)
-    deletions = args.deletions if args.deletions is not None else int(captured.get("deletions") or 0)
-    if args.diff_file is not None:
-        diff = args.diff_file.read_text(encoding="utf-8")
-    elif args.no_diff:
-        diff = ""
+    if baseline_blank:
+        files: list[str] = []
+        insertions = 0 if args.insertions is None else args.insertions
+        deletions = 0 if args.deletions is None else args.deletions
+        if args.diff_file is not None:
+            diff = args.diff_file.read_text(encoding="utf-8")
+        else:
+            diff = ""
     else:
-        diff = str(captured.get("diff") or "")
+        files = list(args.changed_file) if args.changed_file is not None else list(captured.get("files_changed") or [])
+        insertions = args.insertions if args.insertions is not None else int(captured.get("insertions") or 0)
+        deletions = args.deletions if args.deletions is not None else int(captured.get("deletions") or 0)
+        if args.diff_file is not None:
+            diff = args.diff_file.read_text(encoding="utf-8")
+        elif args.no_diff:
+            diff = ""
+        else:
+            diff = str(captured.get("diff") or "")
     commit = args.commit or str(captured.get("commit_sha") or "")
     branch = args.branch or str(captured.get("branch") or "")
     task_id = args.task_id
@@ -202,7 +229,16 @@ def build_record(args: argparse.Namespace, root: Path) -> dict[str, object]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Record one attempt in runs/.")
     parser.add_argument("--hypothesis", required=True)
-    parser.add_argument("--verdict", required=True, choices=VERDICTS)
+    parser.add_argument(
+        "--verdict",
+        choices=VERDICTS,
+        help="keep, revert, escalate, baseline, or discard. baseline is the untouched tree, not a keep.",
+    )
+    parser.add_argument(
+        "--baseline",
+        action="store_true",
+        help="Record an untouched baseline: verdict baseline and an empty changed-file list.",
+    )
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--checks-passed", action="store_true")
     group.add_argument("--checks-failed", action="store_true")
@@ -226,6 +262,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--results-tsv", default="results.tsv", help="Scoreboard file. Created with a header when missing.")
     parser.add_argument("--metric", default=None, help="Scoreboard metric. Defaults to pass or fail from the checks.")
     args = parser.parse_args(argv)
+    if args.baseline:
+        if args.verdict not in (None, "baseline"):
+            print("--baseline records verdict baseline; do not pass a different --verdict", file=sys.stderr)
+            return 2
+        args.verdict = "baseline"
+    elif not args.verdict:
+        print("pass --verdict or --baseline", file=sys.stderr)
+        return 2
 
     root = (args.root or repo_root()).resolve()
     try:

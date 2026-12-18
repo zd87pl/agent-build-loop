@@ -301,6 +301,122 @@ class RecordRunTests(unittest.TestCase):
         self.assertEqual(insertions, 3)
         self.assertEqual(deletions, 1)
 
+    def test_baseline_on_detached_bootstrap_records_no_changed_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            outside = Path(tmp) / "out"
+            root.mkdir()
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "record@example.com")
+            self._git(root, "config", "user.name", "Record Test")
+            (root / "README.md").write_text("hello\n", encoding="utf-8")
+            self._git(root, "add", "README.md")
+            self._git(root, "commit", "-m", "root")
+            (root / "LICENSE").write_text("license\n", encoding="utf-8")
+            (root / "program.md").write_text("task\n", encoding="utf-8")
+            self._git(root, "add", "LICENSE", "program.md")
+            self._git(root, "commit", "-m", "bootstrap")
+            self._git(root, "checkout", "--detach")
+            shown = subprocess.check_output(
+                ["git", "show", "--name-only", "--format=", "HEAD"],
+                cwd=root,
+                text=True,
+            )
+            self.assertIn("LICENSE", shown.split())
+            runs = outside / "runs"
+            code = record_run.main(
+                [
+                    "--hypothesis",
+                    "Untouched baseline on the bootstrap commit.",
+                    "--baseline",
+                    "--checks-passed",
+                    "--task-id",
+                    "fixture",
+                    "--attempt-id",
+                    "baseline-1",
+                    "--runs-dir",
+                    str(runs),
+                    "--results-tsv",
+                    str(outside / "results.tsv"),
+                    "--root",
+                    str(root),
+                ]
+            )
+            self.assertEqual(code, 0)
+            record = read_json(runs / "baseline-1.json")
+            self.assertEqual(record["verdict"], "baseline")
+            self.assertEqual(record["branch"], "HEAD")
+            self.assertEqual(record["diff_stats"]["files_changed"], [])
+            self.assertEqual(record["diff_stats"]["insertions"], 0)
+            self.assertEqual(record["diff_stats"]["deletions"], 0)
+            self.assertEqual(record["diff"], "")
+            self.assertEqual(validate_run(record), [])
+            kept = record_run.main(
+                [
+                    "--hypothesis",
+                    "A real edit would still list the bootstrap files.",
+                    "--verdict",
+                    "keep",
+                    "--checks-passed",
+                    "--task-id",
+                    "fixture",
+                    "--attempt-id",
+                    "keep-1",
+                    "--no-diff",
+                    "--runs-dir",
+                    str(runs),
+                    "--results-tsv",
+                    str(outside / "results.tsv"),
+                    "--root",
+                    str(root),
+                ]
+            )
+            self.assertEqual(kept, 0)
+            keep_record = read_json(runs / "keep-1.json")
+            self.assertIn("LICENSE", keep_record["diff_stats"]["files_changed"])
+
+    def test_baseline_flag_rejects_a_different_verdict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            code = record_run.main(
+                [
+                    "--hypothesis",
+                    "Untouched.",
+                    "--baseline",
+                    "--verdict",
+                    "keep",
+                    "--checks-passed",
+                    "--task-id",
+                    "starter",
+                    "--attempt-id",
+                    "baseline-conflict",
+                    "--commit",
+                    "a" * 40,
+                    "--branch",
+                    "feature",
+                    "--runs-dir",
+                    tmp,
+                    "--results-tsv",
+                    str(Path(tmp) / "results.tsv"),
+                    "--no-diff",
+                    "--root",
+                    str(ROOT),
+                ]
+            )
+            self.assertEqual(code, 2)
+            self.assertFalse((Path(tmp) / "baseline-conflict.json").exists())
+
+    def test_discard_is_a_verdict_with_failed_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            scoreboard = Path(tmp) / "results.tsv"
+            code = self._record(tmp, scoreboard, "attempt-discard", "discard", False, "throw it out")
+            self.assertEqual(code, 0)
+            record = read_json(Path(tmp) / "attempt-discard.json")
+            self.assertEqual(validate_run(record), [])
+            self.assertEqual(record["verdict"], "discard")
+            self.assertFalse(record["checks_passed"])
+            status = scoreboard.read_text(encoding="utf-8").splitlines()[1].split("\t")[2]
+            self.assertEqual(status, "discard")
+
     def test_help_exits_zero(self) -> None:
         with self.assertRaises(SystemExit) as ctx:
             record_run.main(["--help"])

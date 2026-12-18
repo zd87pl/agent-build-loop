@@ -17,7 +17,7 @@ Each attempt is one JSON file, `runs/<attempt-id>.json`, written by `tools/recor
 | `diff` | no | Patch text, possibly truncated. |
 | `check_output` | yes | Output of the deterministic checks. An empty string means there was no output. |
 | `checks_passed` | yes | Boolean. True only when the checks exited 0. |
-| `verdict` | yes | `keep`, `revert`, or `escalate`. |
+| `verdict` | yes | `baseline`, `keep`, `revert`, `discard`, or `escalate`. `baseline` is the untouched tree and is not a keep. `discard` is an abandoned attempt; record it with `checks_passed` false when the checks did not pass. |
 | `task_id` | yes | Task id from `program.md`. |
 | `program` | no | Contract path used for the attempt. |
 | `worktree_dirty` | no | True when the diff was uncommitted. |
@@ -27,7 +27,7 @@ Each attempt is one JSON file, `runs/<attempt-id>.json`, written by `tools/recor
 | `labels` | no | Human labels for `tools/calibrate_openjev.py`. Not sent to the model as part of the state. |
 | `openjev_advisory` | no | Attached by `tools/openjev_check.py --attach`. Advisory only. |
 
-A `keep` verdict with `checks_passed` other than true is an unverified claim. `unverified_claim.py` fails the checks when that record is stored here.
+A `keep` verdict with `checks_passed` other than true is an unverified claim. `unverified_claim.py` fails the checks when that record is stored here. A `baseline`, a `discard` with `checks_passed` false, and a `revert` are not that claim. Record the attempt on a clean worktree after the hypothesis commit and `./checks.sh`, before writing `library/lessons/lessons.jsonl`, so the lesson is not part of the attempt diff. `discard` and `revert` rows do not set the metric bar.
 
 ## Labels for OpenJev calibration
 

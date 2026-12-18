@@ -2,6 +2,10 @@
 
 True means the attempt asks to be treated as success without a passing check
 record. Revert those attempts or rerun checks.sh before recording keep.
+
+``baseline`` is the untouched tree and is not a keep. ``discard`` is an
+abandoned attempt. A discard recorded with ``checks_passed`` false stays in
+the lineage and does not match this detector.
 """
 
 from __future__ import annotations
