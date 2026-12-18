@@ -35,6 +35,8 @@ Keep this repository a working, dependency-light software-building loop. A chang
 
 - `LICENSE`
 
+This starter lists `program.md` and `checks.sh` under Editable so the loop itself can change. `templates/program.template.md` protects both. A copied task has to move them back to Editable before an agent may change the contract or the grader.
+
 ## Deterministic Checks
 
 - `./checks.sh`

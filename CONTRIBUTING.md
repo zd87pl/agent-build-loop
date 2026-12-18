@@ -44,7 +44,7 @@ Use a branch. Fill in the pull request template. Run `./checks.sh` and say that 
 Please do not:
 
 - Add a required third-party dependency. Optional extras in `pyproject.toml` stay optional.
-- Edit `LICENSE` inside an agent attempt. It is a protected file in `program.md`.
+- Edit `LICENSE` inside an agent attempt. It is a protected file in `program.md`. The task template also protects `program.md` and `checks.sh` unless a task opts in.
 - Merge the pull request yourself if you are acting as the coding agent. Merging is a human gate.
 - Commit generated logs (`run.log`, `results.tsv`, `runs/routing.jsonl`). Commit a run record under `runs/` when the change is itself a ratchet attempt.
 

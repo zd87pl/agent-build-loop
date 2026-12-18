@@ -16,6 +16,7 @@ jobs:
         with:
           # The protected-file guard diffs HEAD^..HEAD. A depth-1 checkout has
           # no parent object, and git show would list every file.
+          # CONTRACT_BASELINE_REF, when set, needs that commit in the checkout.
           fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
