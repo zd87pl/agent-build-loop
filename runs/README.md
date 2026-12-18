@@ -41,3 +41,5 @@ A `keep` verdict with `checks_passed` other than true is an unverified claim. `u
 ```
 
 `merge_risk` is a number on the 0–3 scale described in `tools/openjev_check.py`. `next_action` is `keep`, `revert`, `rerun_checks`, or `escalate`.
+
+`runs/routing.jsonl` is not an attempt record. `tools/route_task.py --log` appends one redacted routing decision per line (backend, scores, reasons). Detectors read `*.json` only. The log stays untracked.

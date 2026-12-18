@@ -70,3 +70,17 @@ Record every attempt with `python3 tools/record_run.py` before the next hypothes
 - Changing a protected file, including `LICENSE`
 - Spending the attempt budget without a keep
 - A harness-improvement pass that cannot choose a candidate from the blind bundle
+
+## Routing
+
+Optional hint for `python3 tools/route_task.py`. This section is not a deterministic check. A value of auto leaves the backend to `harness/routing.json`. Set Agent or Routing to a backend id to pin one. Min agent is a floor under an automatic choice. Escalate yes flags a human. Task type and Difficulty override the heuristic when you set them.
+
+<!--
+- Agent: claude-code
+- Task type: architecture
+- Difficulty: 0.8
+- Min agent: claude-code
+- Escalate: no
+-->
+
+- Agent: auto
