@@ -1,0 +1,18 @@
+{
+  "attempt_id": "example-001",
+  "branch": "example",
+  "check_output": "./checks.sh\nchecks passed\n",
+  "checks_passed": true,
+  "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+  "diff": "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@\n+starter\n",
+  "diff_stats": {
+    "deletions": 1,
+    "files_changed": ["README.md"],
+    "insertions": 3
+  },
+  "hypothesis": "Record a passing starter attempt so the run schema and detectors have a fixture.",
+  "program": "program.md",
+  "task_id": "starter",
+  "timestamp": "2026-01-15T12:00:00Z",
+  "verdict": "keep"
+}

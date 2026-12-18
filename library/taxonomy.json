@@ -1,0 +1,32 @@
+{
+  "name": "model-harness",
+  "version": 1,
+  "source_note": "Original descriptions for this template. The split between a model-side failure and a harness-side failure follows the interaction-centric taxonomy used by NVIDIA AutoFA (arXiv 2607.28802). This file is not a copy of AutoFA's taxonomy_v1.json. tool_guidance covers tool-interface failures. Peer failures are classified under subagent when another agent was involved.",
+  "sides": ["model", "harness"],
+  "categories": {
+    "context": {
+      "model": "The information needed to act was available in the prompt or files, and the model missed it, misread it, or treated unrelated text as the task.",
+      "harness": "The harness never supplied the objective, the contract, the check output, or another fact the attempt required."
+    },
+    "memory": {
+      "model": "The model contradicted or forgot a decision, file, or check result that was still present earlier in the same attempt.",
+      "harness": "The harness did not persist the attempt record, the lesson, or the lineage in a place the next session can read."
+    },
+    "tool_guidance": {
+      "model": "Tool documentation was sufficient, and the model called the wrong tool, omitted a required argument, or ignored the tool's result.",
+      "harness": "The tool documentation, schema, or script was missing, misleading, or did not expose an action the task required."
+    },
+    "subagent": {
+      "model": "The model delegated the wrong subtask, ignored a subagent's result, or continued after the subagent failed.",
+      "harness": "A subagent was defined with the wrong role, context, or budget, or the parent had no rule for when to stop spawning."
+    },
+    "grader": {
+      "model": "The checks measured the objective, and the model declared success, edited a test to fit the code, or optimized a proxy the contract did not ask for.",
+      "harness": "The deterministic check, detector, or review instruction was flaky, gameable, or did not match the objective in program.md."
+    },
+    "environment": {
+      "model": "The machine matched the documented environment, and the model assumed a tool, service, file, or permission that was not there.",
+      "harness": "The environment was missing a dependency, permission, service, or version that the task and the harness documentation required."
+    }
+  }
+}
