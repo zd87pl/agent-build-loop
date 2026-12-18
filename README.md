@@ -51,7 +51,7 @@ attempt 0  baseline
   tests       10 passed
   benchmark   27.37 ms
   verdict     baseline
-  commit      6052b68
+  commit      a146601
 
 attempt 1  keep
   hypothesis  Read each line twice with a compiled level pattern.
@@ -59,7 +59,7 @@ attempt 1  keep
   tests       10 passed
   benchmark   19.68 ms
   verdict     keep
-  commit      8fa6c26
+  commit      970ef7f
 
 attempt 2  discard
   hypothesis  Skip validation and reject comments on the first character.
@@ -67,7 +67,7 @@ attempt 2  discard
   tests       4 passed, 6 failed
   benchmark   11.28 ms
   verdict     discard
-  commit      b832126
+  commit      7148af1
   diagnose    classification appended (model/grader)
   git         reverted
 
@@ -77,7 +77,7 @@ attempt 3  keep
   tests       10 passed
   benchmark   17.80 ms
   verdict     keep
-  commit      c522538
+  commit      4ba8ea1
   simplicity  -35% vs baseline, 40 lines vs 53
   lesson      lesson appended (helped)
 
@@ -88,10 +88,10 @@ protected-file guard
 
 results.tsv
 commit	attempt_id	status	metric	summary
-6052b68	a0	baseline	27.37	Untouched scanner.
-8fa6c26	a1	keep	19.68	Read each line twice with a compiled level pattern.
-b832126	a2	discard	11.28	Skip validation and reject comments on the first character.
-c522538	a3	keep	17.80	One read for non-errors, two for errors, fewer helpers.
+a146601	a0	baseline	27.37	Untouched scanner.
+970ef7f	a1	keep	19.68	Read each line twice with a compiled level pattern.
+7148af1	a2	discard	11.28	Skip validation and reject comments on the first character.
+4ba8ea1	a3	keep	17.80	One read for non-errors, two for errors, fewer helpers.
 
 scoreboard bar
 17.80
@@ -166,7 +166,9 @@ python3 tools/route_task.py --mode shadow --log
 cp templates/program.template.md program.md
 ```
 
-Edit the objective, the editable paths, the protected paths, and the budget. The first action on a task is an untouched `./checks.sh`, recorded with `python3 tools/record_run.py --baseline`, before any edit. One hypothesis, one commit, one run record. Open a pull request and stop.
+Edit the objective, the editable paths, the protected paths, and the budget. The template protects `program.md` and `checks.sh`. Move either path back to Editable only when the task is supposed to change the contract or the grader. This repository's own `program.md` opts in, because the work here is the loop itself. The first action on a task is an untouched `./checks.sh`, recorded with `python3 tools/record_run.py --baseline`, before any edit. One hypothesis, one commit, one run record. Open a pull request and stop.
+
+`./checks.sh --repeat N` (or `CHECKS_REPEAT=N`) runs the suite N times and passes only when every run passes. The default is 1, and that run's output is unchanged. The summary names the worst failing run. `CONTRACT_BASELINE_REF=<baseline-sha> ./checks.sh` diffs protected files from that commit through `HEAD`, so an earlier edit on the task branch cannot hide behind a later commit. The default window stays uncommitted changes plus `HEAD^..HEAD`.
 
 The planes — control, execution, evaluation, diagnosis — and the adoption steps are in [`docs/CONCEPTS.md`](docs/CONCEPTS.md).
 

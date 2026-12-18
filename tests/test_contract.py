@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +39,8 @@ class ParseTests(unittest.TestCase):
         parsed = parse_program((ROOT / "program.md").read_text(encoding="utf-8"))
         self.assertEqual(parsed["task_id"], "starter")
         self.assertEqual(parsed["protected"], ["LICENSE"])
+        self.assertIn("program.md", parsed["editable"])
+        self.assertIn("checks.sh", parsed["editable"])
         self.assertIn("tools/**", parsed["editable"])
         self.assertEqual(parsed["checks"], ["./checks.sh"])
         self.assertEqual(parsed["budget"]["attempts"], 5)
@@ -47,6 +51,19 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(validate_program(parsed, strict=False), [])
         problems = validate_program(parsed, strict=True)
         self.assertTrue(any("task id" in problem for problem in problems))
+
+    def test_template_and_fixture_protect_the_contract_and_grader(self) -> None:
+        template = parse_program((ROOT / "templates" / "program.template.md").read_text(encoding="utf-8"))
+        self.assertIn("program.md", template["protected"])
+        self.assertIn("checks.sh", template["protected"])
+        self.assertNotIn("program.md", template["editable"])
+        self.assertNotIn("checks.sh", template["editable"])
+        fixture = parse_program(
+            (ROOT / "examples" / "log_scanner_ratchet" / "program.md").read_text(encoding="utf-8")
+        )
+        for name in ("program.md", "checks.sh", "NOTICE"):
+            self.assertIn(name, fixture["protected"])
+            self.assertNotIn(name, fixture["editable"])
 
     def test_missing_section_is_reported(self) -> None:
         parsed = parse_program("# Program\n\nTask id: fixture\n\n## Objective\n\nDo the thing.\n")
@@ -126,6 +143,7 @@ class GuardTests(unittest.TestCase):
             self.assertTrue(any(problem == "protected file modified: LICENSE" for problem in detached))
 
     def test_later_commit_does_not_keep_an_earlier_protected_edit(self) -> None:
+        """The default window is HEAD^..HEAD, so an earlier protected edit can pass."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self._commit_files(
@@ -144,6 +162,98 @@ class GuardTests(unittest.TestCase):
             self._git(root, "add", "README.md")
             self._git(root, "commit", "-m", "edit readme")
             self.assertEqual(guard(root, root / "program.md"), [])
+
+    def test_baseline_ref_catches_a_protected_edit_before_the_latest_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._commit_files(
+                root,
+                {
+                    "program.md": MINIMAL_PROGRAM,
+                    "README.md": "hello\n",
+                    "LICENSE": "license\n",
+                },
+                "bootstrap",
+            )
+            baseline = self._rev(root)
+            (root / "LICENSE").write_text("changed\n", encoding="utf-8")
+            self._git(root, "add", "LICENSE")
+            self._git(root, "commit", "-m", "edit license")
+            (root / "README.md").write_text("later\n", encoding="utf-8")
+            self._git(root, "add", "README.md")
+            self._git(root, "commit", "-m", "edit readme")
+            self.assertEqual(guard(root, root / "program.md"), [])
+            problems = guard(root, root / "program.md", baseline)
+            self.assertTrue(any(problem == "protected file modified: LICENSE" for problem in problems))
+            flagged = self._cli(root, "--baseline-ref", baseline)
+            self.assertNotEqual(flagged.returncode, 0)
+            self.assertIn("protected file modified: LICENSE", flagged.stderr)
+            env = os.environ.copy()
+            env["CONTRACT_BASELINE_REF"] = baseline
+            from_env = self._cli(root, env=env)
+            self.assertIn("protected file modified: LICENSE", from_env.stderr)
+            overridden = self._cli(root, "--baseline-ref", "HEAD", env=env)
+            self.assertEqual(overridden.returncode, 0, overridden.stderr)
+            self.assertIn("protected-file guard: ok", overridden.stdout)
+
+    def test_baseline_ref_does_not_flag_files_added_in_the_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._commit_files(
+                root,
+                {
+                    "program.md": MINIMAL_PROGRAM,
+                    "README.md": "hello\n",
+                    "LICENSE": "license\n",
+                },
+                "bootstrap",
+            )
+            baseline = self._rev(root)
+            (root / "README.md").write_text("later\n", encoding="utf-8")
+            self._git(root, "add", "README.md")
+            self._git(root, "commit", "-m", "edit readme")
+            self.assertEqual(guard(root, root / "program.md", baseline), [])
+
+    def test_baseline_ref_still_sees_uncommitted_edits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._commit_files(
+                root,
+                {
+                    "program.md": MINIMAL_PROGRAM,
+                    "README.md": "hello\n",
+                    "LICENSE": "license\n",
+                },
+                "bootstrap",
+            )
+            (root / "LICENSE").write_text("changed\n", encoding="utf-8")
+            problems = guard(root, root / "program.md", self._rev(root))
+            self.assertTrue(any(problem == "protected file modified: LICENSE" for problem in problems))
+
+    def test_missing_or_unrelated_baseline_ref_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._commit_files(
+                root,
+                {
+                    "program.md": MINIMAL_PROGRAM,
+                    "README.md": "hello\n",
+                    "LICENSE": "license\n",
+                },
+                "bootstrap",
+            )
+            missing = guard(root, root / "program.md", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef")
+            self.assertTrue(any("not in this checkout" in problem for problem in missing))
+            self.assertFalse(any("protected file modified" in problem for problem in missing))
+            option = guard(root, root / "program.md", "--all")
+            self.assertTrue(any("not an option" in problem for problem in option))
+            self._git(root, "checkout", "--orphan", "other")
+            self._git(root, "commit", "--allow-empty", "-m", "other")
+            other = self._rev(root)
+            self._git(root, "checkout", "main")
+            unrelated = guard(root, root / "program.md", other)
+            self.assertTrue(any("not an ancestor" in problem for problem in unrelated))
+            self.assertFalse(any("protected file modified" in problem for problem in unrelated))
 
     def test_depth_1_checkout_does_not_flag_every_protected_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -234,6 +344,34 @@ class GuardTests(unittest.TestCase):
             path.write_text(text, encoding="utf-8")
         self._git(root, "add", ".")
         self._git(root, "commit", "-m", message)
+
+    def _cli(
+        self,
+        root: Path,
+        *args: str,
+        env: dict[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        if env is None:
+            env = os.environ.copy()
+            env.pop("CONTRACT_BASELINE_REF", None)
+        return subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "contract.py"), "--guard", "--root", str(root), *args],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    @staticmethod
+    def _rev(root: Path, rev: str = "HEAD") -> str:
+        return subprocess.run(
+            ["git", "rev-parse", rev],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
 
     @staticmethod
     def _clone(source: Path, dest: Path, depth: int) -> None:

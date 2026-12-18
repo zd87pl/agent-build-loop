@@ -19,4 +19,4 @@ This clock is not a wall-clock timer. Wall time moves between machines; the pass
 
 ## Contract
 
-`program.md` is the task the temporary repository runs. `NOTICE` is protected. `./checks.sh` runs the unit tests and still prints the benchmark when tests fail.
+`program.md` is the task the temporary repository runs. `program.md`, `checks.sh`, and `NOTICE` are protected. `./checks.sh` runs the unit tests and still prints the benchmark when tests fail.

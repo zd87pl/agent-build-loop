@@ -7,7 +7,7 @@
 `program.md` is the contract for the active task.
 
 - **Objective.** One outcome a later reader can check.
-- **Scope.** Editable paths and protected paths. The protected-file guard reads this list. It looks at uncommitted edits and at `HEAD^..HEAD`. The root commit is skipped, because that is where the contract itself arrives.
+- **Scope.** Editable paths and protected paths. The template protects `program.md` and `checks.sh`, so an agent cannot weaken its own stopping rule or grader unless the task moves those paths back to Editable. This repository's contract opts in, because the work here is the loop itself. The protected-file guard reads the protected list. By default it looks at uncommitted edits and at `HEAD^..HEAD`. The root commit is skipped, because that is where the contract itself arrives. A protected edit in an earlier commit on the same branch sits outside that window: a later attempt that leaves the file alone will pass. `CONTRACT_BASELINE_REF` (or `python3 tools/contract.py --guard --baseline-ref`) diffs the baseline commit through `HEAD` and still fails that attempt. The ref is the untouched run's commit, and it has to be an ancestor of `HEAD`. A shallow checkout has to contain it.
 - **Deterministic checks.** Commands that exit 0 only when the objective holds. The starter uses `./checks.sh`.
 - **Budget.** Attempts, time, and a complexity cap. One hypothesis per attempt.
 - **Keep / revert.** `baseline` is the untouched tree and is not a keep. `keep` requires the checks to have passed. `discard` and `revert` stay in the log and do not set the metric bar. `escalate` stops for a person.
@@ -46,6 +46,8 @@ One hypothesis, one commit, one run record. Record with `tools/record_run.py` on
 5. `benchmark.sh`, if a task adds one.
 6. A one-line report: `checks passed` or `checks failed`.
 
+`CHECKS_REPEAT=N` or `./checks.sh --repeat N` runs that sequence N times. The default is 1, and the output is the single run above. N greater than 1 passes only when every run passes. The summary names the worst failing run: the highest exit code, and the earliest run when those codes tie. All N runs execute. When the worst run is not the last one, its output is printed again before `checks failed`, so `tail -n 50 run.log` still shows it.
+
 Redirect the log (`./checks.sh > run.log 2>&1`). Read the summary line. On failure, read `tail -n 50 run.log`.
 
 `tools/record_run.py` writes `runs/<attempt-id>.json` and appends one row to `results.tsv`:
@@ -58,7 +60,7 @@ commit	attempt_id	status	metric	summary
 
 `tools/scoreboard.py` reads the best numeric metric. Lower wins unless you pass `--higher-is-better`. `discard` and `revert` are excluded. `pass` and `fail` are not numeric, so they do not set the bar.
 
-The protected-file guard is the same check inside `./checks.sh`. A protected path in the latest commit, or a dirty protected file, fails the run. `LICENSE` is the protected path in the starter contract.
+The protected-file guard is the same check inside `./checks.sh`. A protected path in the latest commit, or a dirty protected file, fails the run. `LICENSE` is the protected path in the starter contract. The template also protects `program.md` and `checks.sh`. Set `CONTRACT_BASELINE_REF` to the baseline commit when a task branch can hide an earlier protected edit behind a later commit.
 
 ## Diagnosis plane
 
@@ -101,7 +103,7 @@ It then dirties the fixture's protected `NOTICE` and shows `contract.py --guard`
 ## Adopt it in an existing repository
 
 1. Copy `AGENTS.md`, `checks.sh`, `program.md` (from `templates/program.template.md`), `harness/`, `library/`, `tools/`, and `tests/` or the subset you will actually run.
-2. Write the objective, the editable globs, and the protected paths. Keep `./checks.sh` as a check unless the task has a stronger deterministic command. Call that command from `checks.sh` rather than replacing the guard and the detectors.
+2. Write the objective, the editable globs, and the protected paths. Leave `program.md` and `checks.sh` protected unless the task explicitly opts in. Keep `./checks.sh` as a check unless the task has a stronger deterministic command. Call that command from `checks.sh` rather than replacing the guard and the detectors.
 3. Run `./checks.sh > run.log 2>&1` on the untouched tree. Record it with `python3 tools/record_run.py --baseline` before the first edit.
 4. Protect the default branch. Require the checks workflow. Do not grant coding agents permission to merge or deploy.
 5. Add a detector when the same failure shows up twice and you can state it as a pure function of the run record. Add a lesson only when a probe, a keep, or a discard supports the sentence.

@@ -18,6 +18,8 @@ Parse error records out of log lines. Keep a scanner change only when the unit t
 
 ### Protected
 
+- `program.md`
+- `checks.sh`
 - `NOTICE`
 
 ## Deterministic Checks

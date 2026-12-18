@@ -7,6 +7,12 @@ contract and its protected files are introduced. A shallow checkout that
 does not contain the parent object is reported directly. ``git show`` on
 that checkout lists every file, which would mark protected files as edits
 when they were not touched.
+
+That default window is one commit. A protected edit in an earlier commit
+on the same branch is invisible once a later commit leaves the file alone.
+``--baseline-ref`` (or ``CONTRACT_BASELINE_REF``) diffs that commit through
+``HEAD`` instead. Pass the baseline commit, the tree before task edits.
+The default stays ``HEAD^..HEAD``.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 import argparse
+import os
 import re
 import subprocess
 
@@ -315,12 +322,54 @@ def _matches_protected(path: str, patterns: list[str]) -> bool:
     return False
 
 
-def _protected_diff_problems(root: Path, patterns: list[str]) -> list[str]:
-    """Uncommitted edits plus files changed in ``HEAD^..HEAD``.
+def _is_ancestor(root: Path, ancestor: str, descendant: str = "HEAD") -> bool:
+    result = _git(root, ["merge-base", "--is-ancestor", ancestor, descendant])
+    return result.returncode == 0
 
-    The root commit is skipped. A depth-1 checkout has no parent object;
-    ``git show`` would list every file there, so the guard reports the
-    missing parent instead of inventing a protected-file edit.
+
+def _baseline_range_problems(root: Path, patterns: list[str], baseline_ref: str) -> list[str]:
+    """Protected paths that differ between ``baseline_ref`` and ``HEAD``.
+
+    The baseline commit itself is the start of the range, so files that
+    commit introduced are not edits. A later commit that leaves a protected
+    file alone still fails when the file differs from the baseline tree.
+    """
+    if baseline_ref.startswith("-"):
+        return [f"protected-file guard baseline ref must be a commit, not an option: {baseline_ref}"]
+    if not _commit_exists(root, baseline_ref):
+        return [
+            "protected-file guard cannot diff "
+            f"{baseline_ref}..HEAD: the baseline ref is not in this checkout. "
+            "A shallow checkout has to include that commit."
+        ]
+    if not _is_ancestor(root, baseline_ref):
+        return [f"protected-file guard baseline ref is not an ancestor of HEAD: {baseline_ref}"]
+    committed = _diff_name_status(root, baseline_ref, "HEAD")
+    if committed is None:
+        return [
+            "protected-file guard cannot diff "
+            f"{baseline_ref}..HEAD: the baseline ref is not in this checkout. "
+            "A shallow checkout has to include that commit."
+        ]
+    problems: list[str] = []
+    for path in dict.fromkeys(committed):
+        if _matches_protected(path, patterns):
+            problems.append(f"protected file modified: {path}")
+    return problems
+
+
+def _protected_diff_problems(
+    root: Path,
+    patterns: list[str],
+    baseline_ref: str | None = None,
+) -> list[str]:
+    """Uncommitted edits plus either ``baseline_ref..HEAD`` or ``HEAD^..HEAD``.
+
+    The root commit is skipped on the default path. A depth-1 checkout has
+    no parent object; ``git show`` would list every file there, so the guard
+    reports the missing parent instead of inventing a protected-file edit.
+    ``baseline_ref`` replaces that one-commit window. It does not replace
+    the uncommitted check.
     """
     problems: list[str] = []
     uncommitted = _diff_name_status(root, "HEAD")
@@ -330,6 +379,10 @@ def _protected_diff_problems(root: Path, patterns: list[str]) -> list[str]:
         for path in dict.fromkeys(uncommitted):
             if _matches_protected(path, patterns):
                 problems.append(f"protected file modified: {path}")
+
+    if baseline_ref:
+        problems.extend(_baseline_range_problems(root, patterns, baseline_ref))
+        return _unique(problems)
 
     parents = _head_commit_parents(root)
     if not parents:
@@ -364,8 +417,13 @@ def _unique(items: list[str]) -> list[str]:
     return unique
 
 
-def guard(root: Path, program: Path | None = None) -> list[str]:
-    """Return problems that should fail the protected-file check."""
+def guard(root: Path, program: Path | None = None, baseline_ref: str | None = None) -> list[str]:
+    """Return problems that should fail the protected-file check.
+
+    ``baseline_ref`` diffs that commit through ``HEAD``. ``None`` keeps the
+    default ``HEAD^..HEAD`` window. The environment variable is read in
+    ``main`` so a direct ``guard`` call stays hermetic.
+    """
     program_path = program or (root / "program.md")
     if not program_path.is_file():
         return [f"program file not found: {program_path}"]
@@ -381,7 +439,8 @@ def guard(root: Path, program: Path | None = None) -> list[str]:
         if not is_git_repo(root):
             problems.append("not a git repository; protected files cannot be checked")
         else:
-            problems.extend(_protected_diff_problems(root, patterns))
+            ref = baseline_ref.strip() if isinstance(baseline_ref, str) else ""
+            problems.extend(_protected_diff_problems(root, patterns, ref or None))
     return problems
 
 
@@ -391,6 +450,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--program", type=Path, default=None)
     parser.add_argument("--show", action="store_true", help="Print the parsed contract as JSON.")
     parser.add_argument("--guard", action="store_true", help="Exit 1 when the contract or protected files fail.")
+    parser.add_argument(
+        "--baseline-ref",
+        default=None,
+        help=(
+            "Diff this commit through HEAD instead of only HEAD^..HEAD. "
+            "Use the baseline commit from the untouched run. "
+            "Defaults to CONTRACT_BASELINE_REF when that variable is set."
+        ),
+    )
     args = parser.parse_args(argv)
     root = (args.root or repo_root()).resolve()
     program = args.program or (root / "program.md")
@@ -407,9 +475,12 @@ def main(argv: list[str] | None = None) -> int:
             if key not in {"sections", "scope_sections"}
         }
         print(json.dumps(public, indent=2, sort_keys=True))
+    baseline_ref = (args.baseline_ref or "").strip()
+    if not baseline_ref:
+        baseline_ref = os.environ.get("CONTRACT_BASELINE_REF", "").strip()
     problems: list[str] = []
     if args.guard or not args.show:
-        problems = guard(root, program)
+        problems = guard(root, program, baseline_ref or None)
     if problems:
         for problem in problems:
             print(problem, file=sys.stderr)

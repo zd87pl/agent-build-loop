@@ -4,7 +4,7 @@ Core tools use the Python 3.12 standard library. Run them from the repository ro
 
 | Tool | When to use it |
 | --- | --- |
-| `./checks.sh > run.log 2>&1` | After every attempt, and once before any edit as the baseline. This is the deterministic judge. Read the summary line. On failure, read `tail -n 50 run.log`. Every stage still runs after an earlier failure, so a later benchmark stays visible. |
+| `./checks.sh > run.log 2>&1` | After every attempt, and once before any edit as the baseline. This is the deterministic judge. Read the summary line. On failure, read `tail -n 50 run.log`. Every stage still runs after an earlier failure, so a later benchmark stays visible. `--repeat N` or `CHECKS_REPEAT=N` requires N consecutive passing runs. The default is 1, and that output is unchanged. |
 | `python3 tools/record_run.py` | On a clean worktree, immediately after the hypothesis commit and `./checks.sh`, before any lesson is written. Stores the attempt under `runs/` and appends one row to `results.tsv`. |
 | `python3 tools/scoreboard.py` | To read the best numeric metric in `results.tsv`. `discard` and `revert` rows are excluded, so a faster broken attempt never becomes the bar. |
 | `python3 tools/run_detectors.py` | To re-run `library/detectors/` against one record or `runs/`. `./checks.sh` already does this for `runs/`. |
@@ -12,7 +12,7 @@ Core tools use the Python 3.12 standard library. Run them from the repository ro
 | `python3 tools/blind_select.py` | When two or more harness candidates exist. Build the blind bundle before choosing. |
 | `python3 tools/openjev_check.py` | Optional. Advisory probabilities from a local OpenJev server. Skip is the normal result when `OPENJEV_URL` is unset. |
 | `python3 tools/calibrate_openjev.py` | Optional. Score that server against labeled runs before reading its probabilities as evidence. |
-| `python3 tools/contract.py --guard` | The protected-file half of `./checks.sh`. It checks uncommitted edits and the latest commit (`HEAD^..HEAD`), and skips the root commit. |
+| `python3 tools/contract.py --guard` | The protected-file half of `./checks.sh`. It checks uncommitted edits and the latest commit (`HEAD^..HEAD`), and skips the root commit. `--baseline-ref` (or `CONTRACT_BASELINE_REF`) diffs the baseline commit through `HEAD`, so a protected edit in an earlier commit on the task branch still fails. |
 | `python3 tools/route_task.py` | Optional. Name an agent backend from `harness/routing.json` before editing. `rules` is always available. `imr` and OpenJev are optional and fall back to `rules`. `--mode shadow` does not change the default. |
 | `python3 tools/demo.py` | Optional. Replay the log-scanner ratchet in a temporary repository. It does not modify this worktree. |
 

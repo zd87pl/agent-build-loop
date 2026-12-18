@@ -14,14 +14,22 @@ Task id: <task-id>
 
 ### Editable
 
-<!-- Paths and globs the agent may change. One per bullet. -->
+<!-- Paths and globs the agent may change. One per bullet.
+     Leave program.md and checks.sh out of this list. They are protected
+     below unless this task explicitly opts in to changing the contract
+     or the grader. -->
 
 - `path/or/glob/**`
 
 ### Protected
 
-<!-- Paths the agent must not change. Use a bullet of None when the set is empty. -->
+<!-- program.md and checks.sh are protected so an agent cannot weaken its
+     own stopping rule or grader. Move either path to Editable only as an
+     explicit opt-in. Add other paths that must not change. Delete a
+     placeholder that is not a real path before the first check. -->
 
+- `program.md`
+- `checks.sh`
 - `path/that/must/not/change`
 
 ## Deterministic Checks

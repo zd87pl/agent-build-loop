@@ -80,7 +80,7 @@ class DemoTests(unittest.TestCase):
             "| 3 | Multi-agent task routing (`tools/route_task.py`). `grok-cloud`, `claude-code`, `gemini-cli`, `openrouter-api`, optional `imr` and OpenJev. | done |",
             readme,
         )
-        self.assertIn("6052b68", readme)
+        self.assertIn("a146601", readme)
         self.assertTrue((ROOT / "docs" / "CONCEPTS.md").is_file())
         self.assertTrue((ROOT / "CONTRIBUTING.md").is_file())
         self.assertTrue((ROOT / "LICENSE").is_file())
