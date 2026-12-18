@@ -7,6 +7,7 @@ Memory for this loop is files in git. There is no separate graph database in the
 | The active task | `program.md` |
 | What this harness tells the agent | `harness/` |
 | One attempt: commit, hypothesis, diff, checks, verdict | `runs/<attempt-id>.json` |
+| Scoreboard row for that attempt (untracked) | `results.tsv` |
 | Model-versus-harness classifications | `library/classifications.jsonl` |
 | Transferable lessons (`cue`, `lesson`, `evidence`) | `library/lessons/lessons.jsonl` |
 | Regression detectors | `library/detectors/` |

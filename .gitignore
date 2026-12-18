@@ -10,3 +10,5 @@ venv/
 htmlcov/
 dist/
 build/
+run.log
+results.tsv

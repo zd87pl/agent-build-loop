@@ -11,7 +11,8 @@ git clone https://github.com/zd87pl/agent-build-loop.git my-project
 cd my-project
 cp templates/program.template.md program.md
 # Edit program.md: objective, editable files, protected files, budget.
-./checks.sh
+# First run: untouched baseline. Keep the log out of the prompt.
+./checks.sh > run.log 2>&1
 ```
 
 `./checks.sh` is the deterministic judge. It syntax-checks the Python tools, validates `program.md`, rejects uncommitted edits to protected files, runs regression detectors in `library/detectors/` against `runs/*.json`, and runs the unit tests. The starter's own `program.md` is a maintenance contract for this template, and `./checks.sh` passes on it.
@@ -20,26 +21,29 @@ One attempt:
 
 ```bash
 # Commit the hypothesis first, then:
-./checks.sh > /tmp/checks.txt
+./checks.sh > run.log 2>&1
 status=$?
+# On failure: tail -n 50 run.log
 if [[ $status -eq 0 ]]; then
   python3 tools/record_run.py \
     --hypothesis "The single change under test." \
     --verdict keep \
     --checks-passed \
-    --check-output-file /tmp/checks.txt
+    --check-output-file run.log
 else
   python3 tools/record_run.py \
     --hypothesis "The single change under test." \
     --verdict revert \
     --checks-failed \
-    --check-output-file /tmp/checks.txt
+    --check-output-file run.log
 fi
 ```
 
-`record_run.py` writes `runs/<attempt-id>.json` (commit, branch, hypothesis, diff stats, check output, verdict, timestamp). Commit that file with the attempt. The script does not merge and does not revert the git commit for you. A revert is a later commit or `git revert`, followed by its own run record.
+`record_run.py` writes `runs/<attempt-id>.json` (commit, branch, hypothesis, diff stats, check output, verdict, timestamp) and appends one row to `results.tsv` (`commit`, `attempt_id`, `status`, `metric`, `summary`). Commit the run record with the attempt. `run.log` and `results.tsv` stay untracked. The script does not merge and does not revert the git commit for you. A revert is a later commit or `git revert`, followed by its own run record.
 
-Copy `templates/program.template.md` to `program.md` for each new task. The template has the sections the parser requires: Objective, Scope (editable and protected), Deterministic Checks, Budget (attempts, time, complexity), Keep / Revert, and Human Escalation.
+The first recorded row is the untouched baseline. Equal or better checks with less code are a keep. A tiny gain that adds ugly complexity is a revert.
+
+Copy `templates/program.template.md` to `program.md` for each new task. The template has the sections the parser requires: Objective, Scope (editable and protected), Deterministic Checks, Budget (attempts, time, complexity), Keep / Revert, and Human Escalation. It also keeps Baseline and Simplicity on every task.
 
 ## How the loop runs
 

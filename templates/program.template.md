@@ -30,6 +30,18 @@ Task id: <task-id>
 
 - `./checks.sh`
 
+## Baseline
+
+<!-- Keep this rule on every task. The first run is the untouched tree. -->
+
+The first run on this task runs `./checks.sh` on the untouched tree and records that result before any edit. Later attempts are compared with that baseline row.
+
+## Simplicity
+
+<!-- Keep this rule on every task. -->
+
+Equal or better results with less code are a win. A tiny gain that adds ugly complexity is a revert. When a deletion keeps the deterministic checks passing, keep the simpler tree.
+
 ## Budget
 
 - Attempts: 5

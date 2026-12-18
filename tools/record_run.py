@@ -25,6 +25,40 @@ from tools.io import repo_root, resolve_path, write_json
 from tools.schema import VERDICTS, validate_run
 
 _MAX_DIFF = 200_000
+RESULTS_HEADER = "commit\tattempt_id\tstatus\tmetric\tsummary"
+
+
+def sanitize_tsv_field(value: str) -> str:
+    """Keep one TSV row on one line."""
+    cleaned = value.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+    return " ".join(cleaned.split())
+
+
+def short_commit(commit: str) -> str:
+    cleaned = sanitize_tsv_field(commit)
+    if len(cleaned) >= 7:
+        return cleaned[:7]
+    return cleaned
+
+
+def append_results_row(path: Path, fields: list[str]) -> None:
+    """Append one scoreboard row, creating the header when the file is missing."""
+    if len(fields) != 5:
+        raise ValueError("results row needs 5 fields")
+    sanitized = [sanitize_tsv_field(field) for field in fields]
+    line = "\t".join(sanitized) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() or path.stat().st_size == 0:
+        path.write_text(RESULTS_HEADER + "\n" + line, encoding="utf-8")
+        return
+    existing = path.read_text(encoding="utf-8")
+    first = existing.splitlines()[0].strip() if existing.splitlines() else ""
+    if first != RESULTS_HEADER:
+        raise ValueError(f"{path} has an unexpected header")
+    with path.open("a", encoding="utf-8") as handle:
+        if not existing.endswith("\n"):
+            handle.write("\n")
+        handle.write(line)
 
 
 def utc_now() -> str:
@@ -158,6 +192,10 @@ def build_record(args: argparse.Namespace, root: Path) -> dict[str, object]:
         record["notes"] = args.notes.strip()
     if args.claimed_done:
         record["claimed_done"] = True
+    if args.metric is None:
+        record["metric"] = "pass" if record["checks_passed"] else "fail"
+    else:
+        record["metric"] = args.metric
     return record
 
 
@@ -185,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--claimed-done", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--root", type=Path, default=None)
+    parser.add_argument("--results-tsv", default="results.tsv", help="Scoreboard file. Created with a header when missing.")
+    parser.add_argument("--metric", default=None, help="Scoreboard metric. Defaults to pass or fail from the checks.")
     args = parser.parse_args(argv)
 
     root = (args.root or repo_root()).resolve()
@@ -204,6 +244,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"attempt already recorded: {destination}", file=sys.stderr)
         return 2
     write_json(destination, record)
+    scoreboard = resolve_path(root, args.results_tsv)
+    try:
+        append_results_row(
+            scoreboard,
+            [
+                short_commit(str(record["commit_sha"])),
+                str(record["attempt_id"]),
+                str(record["verdict"]),
+                str(record["metric"]),
+                str(record["hypothesis"]),
+            ],
+        )
+    except (OSError, ValueError) as exc:
+        destination.unlink(missing_ok=True)
+        print(str(exc), file=sys.stderr)
+        return 2
     print(destination)
     return 0
 

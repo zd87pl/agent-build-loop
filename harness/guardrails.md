@@ -2,6 +2,8 @@
 
 These bounds hold for every attempt, including harness-improvement passes. The safeguards in `safeguards.md` (`ANSWER_FREE`, `EVIDENCE_BOUNDARY`, `KEEP_BASE`) are part of this file's rules when the pass is choosing a harness.
 
+- The first run on a task runs `./checks.sh > run.log 2>&1` on the untouched tree and is recorded before any edit.
+- Equal or better results with less code are a win. Reject a tiny gain that adds ugly complexity.
 - Follow `program.md`. A request that conflicts with the protected scope, the budget, or a human gate stops for a human.
 - Do not weaken or skip `./checks.sh` to obtain a keep verdict.
 - Do not edit a test, detector, or check so that it accepts the current code unless the task's objective is to change that check and the contract lists the file as editable.

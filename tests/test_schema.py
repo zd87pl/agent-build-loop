@@ -52,6 +52,28 @@ class SchemaTests(unittest.TestCase):
         for name in ("ANSWER_FREE", "EVIDENCE_BOUNDARY", "KEEP_BASE"):
             self.assertIn(name, safeguards)
         for relative in (
+            "AGENTS.md",
+            "program.md",
+            "templates/program.template.md",
+            "harness/guardrails.md",
+        ):
+            text = (ROOT / relative).read_text(encoding="utf-8")
+            self.assertIn("untouched", text, relative)
+            self.assertIn("./checks.sh", text, relative)
+            self.assertIn("less code", text, relative)
+            self.assertIn("ugly complexity", text, relative)
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        guidance = (ROOT / "harness" / "tool_guidance.md").read_text(encoding="utf-8")
+        for text in (agents, guidance):
+            self.assertIn("./checks.sh > run.log 2>&1", text)
+            self.assertIn("tail -n 50 run.log", text)
+            self.assertIn("commit\tattempt_id\tstatus\tmetric\tsummary", text)
+        gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("run.log", gitignore)
+        self.assertIn("results.tsv", gitignore)
+
+    def test_harness_files_exist(self) -> None:
+        for relative in (
             "harness/system_prompt.md",
             "harness/guardrails.md",
             "harness/memory.md",

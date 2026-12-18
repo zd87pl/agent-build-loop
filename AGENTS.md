@@ -10,11 +10,34 @@ This repository is a software-building ratchet. Read these files before editing,
 
 Cloud agents, Codex, Claude Code, and Cursor follow the same rules. A local shell and a cloud VM are both valid places to run `./checks.sh`. The location of the editor does not grant merge or deploy permission.
 
+## Baseline
+
+The first action on a task is an untouched run. Do not edit yet.
+
+```bash
+./checks.sh > run.log 2>&1
+```
+
+Record that baseline with `python3 tools/record_run.py` before the first hypothesis. Later attempts are compared with that row.
+
+## Context hygiene
+
+Redirect check and test output to `run.log`. Read the summary line (`checks passed`, or the failing stage name). On failure, read `tail -n 50 run.log`. Leave the full log out of the prompt.
+
+`python3 tools/record_run.py` appends one tab-separated row to `results.tsv`:
+
+```text
+commit	attempt_id	status	metric	summary
+```
+
+`run.log` and `results.tsv` stay untracked.
+
 ## Ratchet rules
 
 - One hypothesis per attempt. Stay inside the editable scope in `program.md`.
 - Do not modify protected files. If the task needs one, stop and escalate.
-- Run `./checks.sh`. Record the attempt with `python3 tools/record_run.py`.
+- Run `./checks.sh > run.log 2>&1`. Record the attempt with `python3 tools/record_run.py`.
+- Equal or better results with less code are a win. Reject a tiny gain that adds ugly complexity.
 - A `keep` verdict requires `checks_passed: true`. If the checks failed, the verdict is `revert` or `escalate`.
 - Classify a failure with `python3 tools/diagnose.py` before editing `harness/`. Use the categories in `library/taxonomy.json` (`context`, `memory`, `tool_guidance`, `subagent`, `grader`, `environment`) and a side of `model` or `harness`.
 - A harness edit is Propose–Probe–Compose: probe the base and the candidate on the same task, then `python3 tools/blind_select.py`. Keeping the base harness is a valid result. See `harness/README.md`.

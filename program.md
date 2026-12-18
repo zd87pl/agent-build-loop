@@ -36,6 +36,14 @@ Keep this repository a working, dependency-light software-building loop. A chang
 
 - `./checks.sh`
 
+## Baseline
+
+The first run on this task runs `./checks.sh` on the untouched tree and records that result before any edit. Later attempts are compared with that baseline row.
+
+## Simplicity
+
+Equal or better results with less code are a win. A tiny gain that adds ugly complexity is a revert. When a deletion keeps `./checks.sh` passing, keep the simpler tree.
+
 ## Budget
 
 - Attempts: 5

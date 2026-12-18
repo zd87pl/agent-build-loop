@@ -9,7 +9,7 @@ from pathlib import Path
 
 from tools import record_run
 from tools.io import read_json
-from tools.record_run import parse_numstat
+from tools.record_run import RESULTS_HEADER, parse_numstat, sanitize_tsv_field
 from tools.schema import validate_run
 from tests.support import ROOT
 
@@ -40,6 +40,8 @@ class RecordRunTests(unittest.TestCase):
                     "ok\n",
                     "--runs-dir",
                     tmp,
+                    "--results-tsv",
+                    str(Path(tmp) / "results.tsv"),
                     "--no-diff",
                     "--root",
                     str(ROOT),
@@ -74,6 +76,8 @@ class RecordRunTests(unittest.TestCase):
                     "1",
                     "--runs-dir",
                     tmp,
+                    "--results-tsv",
+                    str(Path(tmp) / "results.tsv"),
                     "--no-diff",
                     "--root",
                     str(ROOT),
@@ -106,12 +110,15 @@ class RecordRunTests(unittest.TestCase):
                     "0",
                     "--runs-dir",
                     tmp,
+                    "--results-tsv",
+                    str(Path(tmp) / "results.tsv"),
                     "--no-diff",
                     "--root",
                     str(ROOT),
                 ]
             )
             self.assertEqual(code, 2)
+            self.assertFalse((Path(tmp) / "results.tsv").exists())
             self.assertFalse((Path(tmp) / "attempt-blank.json").exists())
 
     def test_git_identity_is_recorded(self) -> None:
@@ -140,6 +147,8 @@ class RecordRunTests(unittest.TestCase):
                     "--no-diff",
                     "--runs-dir",
                     tmp,
+                    "--results-tsv",
+                    str(Path(tmp) / "results.tsv"),
                     "--root",
                     str(ROOT),
                 ]
@@ -180,6 +189,8 @@ class RecordRunTests(unittest.TestCase):
                     "--no-diff",
                     "--runs-dir",
                     str(runs),
+                    "--results-tsv",
+                    str(root / "results.tsv"),
                     "--root",
                     str(root),
                 ]
@@ -192,6 +203,97 @@ class RecordRunTests(unittest.TestCase):
     @staticmethod
     def _git(root: Path, *args: str) -> None:
         subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
+
+    def test_results_tsv_is_created_and_appended(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            scoreboard = Path(tmp) / "nested" / "results.tsv"
+            first = self._record(tmp, scoreboard, "attempt-1", "keep", True, "baseline")
+            self.assertEqual(first, 0)
+            text = scoreboard.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith(RESULTS_HEADER + "\n"))
+            rows = text.splitlines()
+            self.assertEqual(len(rows), 2)
+            commit, attempt_id, status, metric, summary = rows[1].split("\t")
+            self.assertEqual(commit, "a" * 7)
+            self.assertEqual(attempt_id, "attempt-1")
+            self.assertEqual(status, "keep")
+            self.assertEqual(metric, "pass")
+            self.assertEqual(summary, "baseline")
+
+            second = self._record(
+                tmp,
+                scoreboard,
+                "attempt-2",
+                "revert",
+                False,
+                "line one\nline\ttwo",
+                metric="0.001 worse",
+            )
+            self.assertEqual(second, 0)
+            rows = scoreboard.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(rows[0], RESULTS_HEADER)
+            self.assertEqual(len(rows), 3)
+            fields = rows[2].split("\t")
+            self.assertEqual(fields[1], "attempt-2")
+            self.assertEqual(fields[2], "revert")
+            self.assertEqual(fields[3], "0.001 worse")
+            self.assertEqual(fields[4], "line one line two")
+            self.assertNotIn("\t", fields[4])
+            self.assertFalse((ROOT / "results.tsv").exists())
+
+    def test_results_tsv_rejects_a_foreign_header(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            scoreboard = Path(tmp) / "results.tsv"
+            scoreboard.write_text("commit\tval_bpb\tstatus\n", encoding="utf-8")
+            code = self._record(tmp, scoreboard, "attempt-1", "keep", True, "baseline")
+            self.assertEqual(code, 2)
+            self.assertEqual(scoreboard.read_text(encoding="utf-8"), "commit\tval_bpb\tstatus\n")
+            self.assertFalse((Path(tmp) / "attempt-1.json").exists())
+
+    def test_sanitize_tsv_field(self) -> None:
+        self.assertEqual(sanitize_tsv_field("a\tb\nc\r\nd"), "a b c d")
+
+    def _record(
+        self,
+        tmp: str,
+        scoreboard: Path,
+        attempt_id: str,
+        verdict: str,
+        passed: bool,
+        hypothesis: str,
+        metric: str | None = None,
+    ) -> int:
+        args = [
+            "--hypothesis",
+            hypothesis,
+            "--verdict",
+            verdict,
+            "--checks-passed" if passed else "--checks-failed",
+            "--task-id",
+            "starter",
+            "--attempt-id",
+            attempt_id,
+            "--commit",
+            "a" * 40,
+            "--branch",
+            "feature",
+            "--changed-file",
+            "README.md",
+            "--insertions",
+            "1",
+            "--deletions",
+            "0",
+            "--runs-dir",
+            tmp,
+            "--results-tsv",
+            str(scoreboard),
+            "--no-diff",
+            "--root",
+            str(ROOT),
+        ]
+        if metric is not None:
+            args.extend(["--metric", metric])
+        return record_run.main(args)
 
     def test_numstat_parser(self) -> None:
         files, insertions, deletions = parse_numstat("3\t1\tREADME.md\n-\t-\tbin.dat\n")
