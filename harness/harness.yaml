@@ -1,0 +1,25 @@
+# Editable harness manifest.
+# The harness is the file tree around the model. An improvement pass may edit
+# one component, or it may keep this base unchanged.
+name: base
+version: 1
+components:
+  system_prompt: system_prompt.md
+  guardrails: guardrails.md
+  memory: memory.md
+  tool_guidance: tool_guidance.md
+  subagents: subagents.md
+  skills: skills/
+  scripts: scripts/
+  plugins: plugins/
+safeguards:
+  document: safeguards.md
+  names:
+    - ANSWER_FREE
+    - EVIDENCE_BOUNDARY
+    - KEEP_BASE
+improvement:
+  loop: propose-probe-compose
+  selection: blind
+  lessons: ../library/lessons/lessons.jsonl
+  run_records: ../runs/

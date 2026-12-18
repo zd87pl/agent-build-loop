@@ -1,0 +1,53 @@
+# Program
+
+<!-- Copy this file to program.md and replace every placeholder before an agent starts. -->
+
+Task id: <task-id>
+
+## Objective
+
+<!-- One outcome a stranger could verify. State what will be true when the task is done. -->
+
+<what will be true when this task is done>
+
+## Scope
+
+### Editable
+
+<!-- Paths and globs the agent may change. One per bullet. -->
+
+- `path/or/glob/**`
+
+### Protected
+
+<!-- Paths the agent must not change. Use a bullet of None when the set is empty. -->
+
+- `path/that/must/not/change`
+
+## Deterministic Checks
+
+<!-- Commands that exit 0 only when the objective is met. Prefer ./checks.sh. -->
+
+- `./checks.sh`
+
+## Budget
+
+- Attempts: 5
+- Time: 45 minutes per attempt
+- Complexity: one hypothesis per attempt; stay inside the editable scope
+
+## Keep / Revert
+
+- **keep** when every deterministic check exits 0 and no regression detector matches.
+- **revert** when a check fails, a detector matches, or a protected file would have to change.
+- **escalate** when the budget is spent or a human decision in the next section is required.
+
+Record each attempt with `python3 tools/record_run.py`. A keep verdict requires the checks to have passed. Recording a verdict does not merge, push, or deploy.
+
+## Human Escalation
+
+- Merging a pull request
+- Pushing to the default branch
+- Deploying or publishing
+- Changing a protected file
+- Spending the attempt budget without a keep
