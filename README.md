@@ -1,176 +1,214 @@
+<div align="center">
+
 # agent-build-loop
 
-A starter repository for a software-building loop. An agent proposes one change, the repository's checks decide, the attempt is kept or reverted, and the record stays in git. Harness files (prompts, guardrails, skills, scripts) can be improved the same way, with a blind comparison and a lesson library. Merging a pull request and deploying stay with a human.
+Turn any coding agent into a deterministic, self-improving build loop — zero dependencies, works with Claude Code, Codex, Gemini CLI, Antigravity, and Cursor/Grok cloud agents.
 
-The core tools are Python 3.12 and the standard library. No API key is required to run the loop. Task routing is standard library too. OpenJev and `imr` are optional hooks.
+[![checks](https://github.com/zd87pl/agent-build-loop/actions/workflows/checks.yml/badge.svg)](https://github.com/zd87pl/agent-build-loop/actions/workflows/checks.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](https://www.python.org/downloads/)
+[![Zero dependencies](https://img.shields.io/badge/dependencies-zero-2ea44f)](pyproject.toml)
+[![Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![AGENTS.md standard](https://img.shields.io/badge/AGENTS.md-standard-111111)](https://agents.md)
 
-## Quickstart
+</div>
+
+<p align="center">
+  <img src="assets/architecture.svg" alt="The ratchet: program.md, route_task.py, an isolated branch, checks.sh, results.tsv, diagnose.py, harness lessons, and a human-gated pull request." width="100%">
+</p>
+
+An agent proposes one change. `./checks.sh` decides. The attempt is kept, discarded, or reverted, and the record stays in git. Merging and deploying stay with a person.
+
+The tools are the Python standard library. No API key, no install, no service.
+
+## Why this exists
+
+Coding agents do not fail from lack of intelligence. They fail because the loop around them is soft.
+
+- They edit a file the task marked protected, or they skip the check and declare success anyway.
+- They repeat a harness mistake that a previous attempt already paid for, because nothing wrote it down.
+- They leave no inspectable lineage: no baseline, no verdict, no metric a later session can compare.
+
+`agent-build-loop` keeps all four in plain files, git, and the standard library. The contract is `program.md`. The judge is `./checks.sh`. The lineage is `runs/` plus `results.tsv`. A lesson is one JSON line.
+
+## Try it in 30 seconds
 
 ```bash
-git clone https://github.com/zd87pl/agent-build-loop.git my-project
-cd my-project
-cp templates/program.template.md program.md
-# Edit program.md: objective, editable files, protected files, budget.
-# First run: untouched baseline. Keep the log out of the prompt.
-./checks.sh > run.log 2>&1
+git clone https://github.com/zd87pl/agent-build-loop.git
+cd agent-build-loop
+python3 tools/demo.py && ./checks.sh
 ```
 
-`./checks.sh` is the deterministic judge. It syntax-checks the Python tools, validates `program.md`, rejects protected-file edits in the worktree or the latest commit (the root commit is skipped), runs regression detectors in `library/detectors/` against `runs/*.json`, and runs the unit tests. Every stage reports before the script exits, including when an earlier stage failed. The starter's own `program.md` is a maintenance contract for this template, and `./checks.sh` passes on it.
+`python3 tools/demo.py` replays a four-attempt log-scanner ratchet in a temporary git repository and deletes it. This clone is not modified. The latency column is an inspection clock — 10,000 declared character reads equal 1.00 ms — so the transcript below is what the command prints, not a stopwatch on one laptop.
 
-Record the untouched run before editing. `--baseline` stores an empty changed-file list and a `baseline` verdict, which is not a keep:
+```text
+log scanner ratchet
+temporary worktree, deleted on exit
+inspection clock: 10,000 inspections = 1.00 ms
 
-```bash
-python3 tools/record_run.py \
-  --hypothesis "Untouched tree." \
-  --baseline \
-  --checks-passed \
-  --check-output-file run.log
+attempt 0  baseline
+  hypothesis  Untouched scanner.
+  scanner.py  33 lines
+  tests       10 passed
+  benchmark   27.37 ms
+  verdict     baseline
+  commit      6052b68
+
+attempt 1  keep
+  hypothesis  Read each line twice with a compiled level pattern.
+  scanner.py  53 lines
+  tests       10 passed
+  benchmark   19.68 ms
+  verdict     keep
+  commit      8fa6c26
+
+attempt 2  discard
+  hypothesis  Skip validation and reject comments on the first character.
+  scanner.py  42 lines
+  tests       4 passed, 6 failed
+  benchmark   11.28 ms
+  verdict     discard
+  commit      b832126
+  diagnose    classification appended (model/grader)
+  git         reverted
+
+attempt 3  keep
+  hypothesis  One read for non-errors, two for errors, fewer helpers.
+  scanner.py  40 lines
+  tests       10 passed
+  benchmark   17.80 ms
+  verdict     keep
+  commit      c522538
+  simplicity  -35% vs baseline, 40 lines vs 53
+  lesson      lesson appended (helped)
+
+protected-file guard
+  edit        NOTICE
+  command     python3 tools/contract.py --guard
+  result      protected file modified: NOTICE
+
+results.tsv
+commit	attempt_id	status	metric	summary
+6052b68	a0	baseline	27.37	Untouched scanner.
+8fa6c26	a1	keep	19.68	Read each line twice with a compiled level pattern.
+b832126	a2	discard	11.28	Skip validation and reject comments on the first character.
+c522538	a3	keep	17.80	One read for non-errors, two for errors, fewer helpers.
+
+scoreboard bar
+17.80
+
+detectors
+a0  ok
+  protected_file_touched  clear
+  unverified_claim  clear
+a1  ok
+  protected_file_touched  clear
+  unverified_claim  clear
+a2  ok
+  protected_file_touched  clear
+  unverified_claim  clear
+a3  ok
+  protected_file_touched  clear
+  unverified_claim  clear
+4 run(s), 0 match(es)
 ```
 
-Use `--checks-failed` when that untouched run exits non-zero.
+`./checks.sh` is the same judge in a local shell, a cloud VM, and GitHub Actions. It ends with `checks passed`.
 
-One attempt:
+## Real dry-run results
 
-```bash
-# Commit the hypothesis first, then:
-./checks.sh > run.log 2>&1
-status=$?
-# On failure: tail -n 50 run.log
-if [[ $status -eq 0 ]]; then
-  python3 tools/record_run.py \
-    --hypothesis "The single change under test." \
-    --verdict keep \
-    --checks-passed \
-    --check-output-file run.log
-else
-  python3 tools/record_run.py \
-    --hypothesis "The single change under test." \
-    --verdict revert \
-    --checks-failed \
-    --check-output-file run.log
-fi
-```
+<p align="center">
+  <img src="assets/ratchet-benchmark.svg" alt="Bar chart: 27.37 ms baseline, 19.68 ms keep, 11.28 ms discard after 6 test failures, 17.80 ms keep at 40 lines." width="100%">
+</p>
 
-`record_run.py` writes `runs/<attempt-id>.json` (commit, branch, hypothesis, diff stats, check output, verdict, timestamp) and appends one row to `results.tsv` (`commit`, `attempt_id`, `status`, `metric`, `summary`). Run it on a clean worktree, after the hypothesis commit and `./checks.sh`, and before writing a lesson. Commit the run record with the attempt. `run.log` and `results.tsv` stay untracked. The script does not merge and does not revert the git commit for you. A revert is a later commit or `git revert`, followed by its own run record. Verdicts are `baseline`, `keep`, `revert`, `discard`, and `escalate`. `python3 tools/scoreboard.py` reads the best numeric metric and leaves `discard` and `revert` rows out of that bar.
+| Attempt | Verdict | ms | Lines | What happened |
+| --- | --- | ---: | ---: | --- |
+| 0 | baseline | 27.37 | 33 | Untouched scanner. Not a keep. |
+| 1 | keep | 19.68 | 53 | Faster. Tests passed. More code. |
+| 2 | discard | 11.28 | 42 | Faster still. 6 tests failed. Reverted. Diagnosed `model/grader`. |
+| 3 | keep | 17.80 | 40 | −35% vs baseline, and shorter than attempt 1. Lesson recorded. |
 
-The first recorded row is the untouched baseline. Equal or better checks with less code are a keep. A tiny gain that adds ugly complexity is a revert.
+The scoreboard bar is **17.80**. Attempt 2 is in `results.tsv` and out of the bar. `tools/scoreboard.py` drops `discard` and `revert` rows, so a faster broken attempt is not the number to beat.
 
-Copy `templates/program.template.md` to `program.md` for each new task. The template has the sections the parser requires: Objective, Scope (editable and protected), Deterministic Checks, Budget (attempts, time, complexity), Keep / Revert, and Human Escalation. It also keeps Baseline and Simplicity on every task.
+The fixture and the clock are documented in [`examples/log_scanner_ratchet/README.md`](examples/log_scanner_ratchet/README.md).
 
-## How the loop runs
+## How the four pillars fit
 
-1. A person states the goal. The active contract is `program.md`: what done means, which files may change, which files are protected, which commands decide, how many attempts are allowed, and which decisions escalate.
-2. An implementer (a cloud coding agent, Codex, Claude Code, Cursor, or a local session) works on a branch. `python3 tools/route_task.py` can name a backend before the edit. That choice is advice. One hypothesis, one commit, one run record. Alternatives stay in git history instead of being overwritten in place.
-3. `./checks.sh` runs. Passing checks are the only basis for a `keep` verdict.
-4. If the checks fail, or a keep was recorded without passing checks, classify the failure. `library/taxonomy.json` splits causes into **model** and **harness**, under `context`, `memory`, `tool_guidance`, `subagent`, `grader`, and `environment`. `tools/diagnose.py` appends the classification and, when a probe supports it, a lesson. `tools/diagnose.py --lesson-only` records a lesson from a win or a simplification without a failure classification.
-5. Harness-side failures can go through Propose–Probe–Compose (`harness/README.md`). Probe the base harness and the candidate on the same task. `tools/blind_select.py` anonymizes the diffs and check outputs so the choice is about the deliverable. Keeping the base harness is allowed. Safeguards for that pass: `ANSWER_FREE`, `EVIDENCE_BOUNDARY`, `KEEP_BASE` (`harness/safeguards.md`).
-6. A lesson (`cue`, `lesson`, `evidence`, `task_id`, `outcome`) lands in `library/lessons/lessons.jsonl`. A detector that should fire on later attempts lands in `library/detectors/` as `detect(run) -> bool`.
-7. Optionally, a local OpenJev server answers typed questions (was verification run, merge-risk score). Its output is advice. Calibrate it on labeled runs before treating a probability as informative. The tests and a human still decide.
-8. The agent opens a pull request and stops. A human merges. A human deploys.
+The code in this repository is original. The loop is a combination of four published patterns.
 
-## Cloud agents and local runs
+| Pillar | Source | What this repo keeps |
+| --- | --- | --- |
+| Baseline first, one change, simplicity, `results.tsv`, `run.log` kept out of the prompt | [Karpathy autoresearch](https://github.com/karpathy/autoresearch) | `program.md`, `tools/record_run.py`, `tools/scoreboard.py` |
+| Model-vs-harness failures, and Python detectors `detect(run) -> bool` | [NVIDIA AutoFA](https://github.com/NVIDIA/AutoFA) ([arXiv:2607.28802](https://arxiv.org/abs/2607.28802)) | `library/taxonomy.json`, `library/detectors/`, `tools/diagnose.py` |
+| An editable harness tree, Propose–Probe–Compose, blind selection, lessons with `cue` / `lesson` / `evidence` | [google-research/harness2](https://github.com/google-research/harness2) ([arXiv:2610.14224](https://arxiv.org/abs/2610.14224)) | `harness/`, `tools/blind_select.py`, `library/lessons/` |
+| One instruction file that Claude Code, Codex, Gemini CLI, Antigravity, and Cursor all read | [AGENTS.md](https://agents.md) | `AGENTS.md` |
 
-`AGENTS.md` is the entry point for any coding agent. It points at `program.md`, `harness/`, `checks.sh`, `runs/`, and `library/`.
+Taxonomy text, prompts, and runners here are written for this template. They are not copies of those repositories. AutoFA's code is Apache-2.0; its docs and skills are also CC-BY-4.0. harness2 is Apache-2.0 and is not an official Google product.
 
-- The agent can edit in a cloud VM or on a laptop. `./checks.sh` is the same command in both places and in GitHub Actions (`.github/workflows/checks.yml`).
-- Run records and lessons are ordinary files. Commit them so the next session, on any machine, can read the lineage.
-- OpenJev stays on a machine that has the weights. When `OPENJEV_URL` is unset, `tools/openjev_check.py` prints a skip message and exits 0. Cloud agents do not need the model.
-
-## Human gates
-
-The files in this repository tell agents not to merge, push the default branch, or deploy. Git hosting is what enforces that:
-
-- Protect the default branch. Require a pull request and the `checks` workflow. Do not allow direct pushes.
-- Do not grant coding agents permission to merge pull requests or to deploy.
-- Keep production credentials and deploy keys off the agent.
-- Protected paths in `program.md` are checked locally by `./checks.sh`. The starter protects `LICENSE`. Change that list in `program.md` when the task changes, and do it as a human edit of the contract.
-
-`program.md` also lists escalation triggers: protected-file edits, a spent attempt budget, and a harness comparison that cannot pick a candidate. An `escalate` verdict is a stop, not a failure of the tool.
-
-## Layout
-
-| Path | Purpose |
-| --- | --- |
-| `program.md` | Active bounded task contract. |
-| `templates/program.template.md` | Contract to copy for the next task. |
-| `AGENTS.md` | Rules for coding agents. |
-| `harness/` | Eight editable components plus safeguard notes. `harness/routing.json` is task-routing config, not a ninth prompt component. |
-| `checks.sh` | Syntax, protected-file guard, detectors, unit tests, report. Every stage runs. |
-| `tools/` | `record_run`, `scoreboard`, `run_detectors`, `diagnose`, `blind_select`, `openjev_check`, `calibrate_openjev`, `route_task`. |
-| `library/` | Taxonomy, detectors, lessons, classifications. |
-| `runs/` | Attempt records. `routing.jsonl` is an untracked decision log. |
-| `examples/sample_run.json` | Fixture used by the unit tests. |
-| `tests/` | Unit tests for the tools, detectors, schemas, and `checks.sh`. |
-
-## Task routing
-
-`python3 tools/route_task.py` names one agent backend for a task. The rules scorer ships with the standard library and reads `harness/routing.json`. It does not start an agent, and it does not replace `./checks.sh`.
+`tools/route_task.py` is this repository's own stage, not one of those four sources. It names a backend before the edit. It does not start the agent and it does not replace `./checks.sh`.
 
 | Backend | Use |
 | --- | --- |
 | `grok-cloud` | Grok Ultra / Grok Build. Default for an isolated pull request, a ratchet loop, and CI-verified implementation. |
 | `claude-code` | Claude Code Ultra, optionally `imr claude`. Deep refactoring, debugging, security, migration, and architecture. |
 | `gemini-cli` | Gemini CLI / Google Antigravity. Large-context sweeps, cross-repo exploration, and Google ecosystem work. |
-| `openrouter-api` | OpenRouter, optionally behind Weave or `imr`. Cheap parallel probes, batch trace triage, and blind-selection judging. |
+| `openrouter-api` | OpenRouter, optionally behind Weave or `imr`. Cheap probes, batch trace triage, and blind-selection judging. |
 
-Rules are first-match. They can use a regex or keywords, the number of files and directories in the editable scope, a task type, a difficulty from 0 to 1, a minimum or forced agent, and escalation phrases. A `repo_overrides` entry prepends rules for one `owner/name` and can change that repo's default. `--repo`, a `Repo:` hint, and the `origin` remote select it, in that order.
-
-`## Routing` in `program.md` is optional. `Agent: claude-code` or `Routing: gemini-cli` pins a backend. `Agent: auto` does not. `Min agent` raises an automatic choice. `Escalate: yes` flags a human. `Difficulty: 0.4` overrides the scope heuristic.
+Rules live in `harness/routing.json` and are first-match. `imr` and OpenJev are optional hooks; a missing hook falls back to `rules`. `## Routing` in `program.md` can pin a backend. `Agent: auto` does not.
 
 ```bash
 python3 tools/route_task.py --prompt "Security review of the auth migration"
-python3 tools/route_task.py --scorer rules --json
 python3 tools/route_task.py --mode shadow --log
-python3 tools/route_task.py --override claude-code --prompt "Pin this task"
-python3 tools/route_task.py --repo example/legacy-monorepo --prompt "add a comment"
 ```
 
-`--mode shadow` prints the route it would choose and leaves the default backend in place, which is useful while calibrating rules. `--log` appends one JSON line to `runs/routing.jsonl` with the backend, tier, scorer, difficulty, and why. Secret-shaped text is redacted. The prompt is not written. The file is gitignored.
-
-`--scorer auto` (the default) tries the optional hooks named in the config, then `rules`.
-
-`imr` is optional. When the `intelligent_model_router` package imports, or `IMR_URL` points at `imr serve`, the router `POST`s the task to `/route` and expects a type plus a score from 0 to 1. `scorers.imr.types` maps that type to a backend and tier. An unknown type uses `scorers.imr.bands`. No package is installed by this repository.
-
-OpenJev is the other optional hook. With `OPENJEV_URL` set, the router asks `POST /v1/systemone` to choose among the configured backends and to answer a yes/no escalation question. The same advisory limits as the attempt check apply: research-only training data, not a substitute for `./checks.sh`.
-
-If either hook is missing, unreachable, or returns an unusable answer, the command falls back to `rules` and puts that fallback in `why`. Exit 0 means a decision was produced, including a fallback or an escalation flag. Exit 1 means the config, the hint, or the input could not be routed. Exit 2 is a bad flag.
-
-## Optional OpenJev check
-
-[OpenJev](https://github.com/alanhuangyoo/OpenJev) (`wev-ai`, imported as `wev`) serves typed decisions at `POST /v1/systemone`. This template can ask a local server whether verification appears to have run, whether the attempt looks verified-done, a 0–3 merge-risk score, and a suggested next action.
+## Use it as a template
 
 ```bash
-pip install "openjev-ai[serve]"   # optional extra; not required for ./checks.sh
-wev serve --model alanhuangya/OpenJev-1.7B --port 8009
-export OPENJEV_URL=http://127.0.0.1:8009
-python3 tools/openjev_check.py --run runs/<attempt-id>.json
+cp templates/program.template.md program.md
 ```
 
-The client talks to the server you name. It does not download weights. Some OpenJev training data is research-only, including tasksource-jev, and the model was not trained for software-engineering decisions. Check the upstream terms before commercial use. Run `tools/calibrate_openjev.py` against runs that carry a `labels` object, and read that report, before treating a probability as evidence. A calibration report does not waive `./checks.sh`.
+Edit the objective, the editable paths, the protected paths, and the budget. The first action on a task is an untouched `./checks.sh`, recorded with `python3 tools/record_run.py --baseline`, before any edit. One hypothesis, one commit, one run record. Open a pull request and stop.
 
-Without `OPENJEV_URL`, the advisory client skips:
+The planes — control, execution, evaluation, diagnosis — and the adoption steps are in [`docs/CONCEPTS.md`](docs/CONCEPTS.md).
 
-```bash
-python3 tools/openjev_check.py
-# OpenJev advisory check skipped: no server configured
+```text
+agent-build-loop/
+├── program.md                 # active contract: scope, checks, budget, gates
+├── AGENTS.md                  # entry point for any coding agent
+├── checks.sh                  # syntax, protected-file guard, detectors, tests
+├── CONTRIBUTING.md            # how to run checks, add a detector, open a PR
+├── assets/                    # architecture and benchmark figures
+├── docs/CONCEPTS.md           # control, execution, evaluation, diagnosis
+├── examples/
+│   └── log_scanner_ratchet/   # the zero-dependency demo fixture
+├── harness/                   # prompts, guardrails, skills, routing.json
+├── library/
+│   ├── taxonomy.json          # model vs harness, six categories
+│   ├── detectors/             # detect(run) -> bool
+│   └── lessons/               # cue, lesson, evidence
+├── runs/                      # one JSON file per attempt
+├── templates/program.template.md
+├── tests/                     # unittest, standard library only
+└── tools/
+    ├── demo.py                # temporary-repo replay of the dry run
+    ├── route_task.py          # name one backend; does not start it
+    ├── record_run.py          # runs/*.json and results.tsv
+    ├── scoreboard.py          # best metric, discard and revert excluded
+    ├── contract.py            # parse program.md, guard protected paths
+    ├── diagnose.py            # classify a failure, or --lesson-only
+    ├── run_detectors.py
+    └── blind_select.py        # anonymized harness comparison
 ```
 
-## Tests
+OpenJev (`tools/openjev_check.py`) is an optional local advisory client. With `OPENJEV_URL` unset it prints a skip line and exits 0. It never replaces `./checks.sh`.
 
-`./checks.sh` runs the suite with `unittest`. With pytest installed (`pip install pytest`, or the `dev` extra in `pyproject.toml`):
+## Roadmap
 
-```bash
-python3 -m pytest
-```
-
-## Sources
-
-The tools and text in this repository are original. The loop combines published patterns from four places:
-
-- **Bounded task contracts and the keep/revert ratchet.** The control spec (`program.md`), attempt lineage, and human escalation follow the "Graph Engineering" synthesis of the Karpathy autoresearch loop: one change, a fixed check, keep or revert, and a written budget. This template stores that lineage as JSON plus git, not as a separate graph service.
-- **[NVIDIA/AutoFA](https://github.com/NVIDIA/AutoFA)** (Apache-2.0 code; docs and skills also under CC-BY-4.0). Failure analysis that separates model-side and harness-side causes, preflight-style cheating checks, and Python detectors `detect(...) -> bool` kept as a library. Taxonomy descriptions here are written for this template and are not a copy of AutoFA's `taxonomy_v1.json`. Paper: [arXiv:2607.28802](https://arxiv.org/abs/2607.28802).
-- **[google-research/harness2](https://github.com/google-research/harness2)** (Apache-2.0, not an official Google product). An editable harness file tree, Propose–Probe–Compose, blind selection, and lessons with `cue`, `lesson`, and `evidence`. Paper: [arXiv:2610.14224](https://arxiv.org/abs/2610.14224). Prompt text and runner code were not copied.
-- **[alanhuangyoo/OpenJev](https://github.com/alanhuangyoo/OpenJev)** (Apache-2.0). Optional local `POST /v1/systemone` client. The package on PyPI is `wev-ai`. Training-data limits are stated in `tools/openjev_check.py` and above.
+| Stage | Work | State |
+| --- | --- | --- |
+| 1 | Loop and guardrails. `program.md`, `./checks.sh`, keep/revert, `results.tsv`. | done |
+| 2 | AutoFA diagnosis and Harness² lessons. Taxonomy, detectors, blind selection, `cue` / `lesson` / `evidence`. | done |
+| 3 | Multi-agent task routing (`tools/route_task.py`). `grok-cloud`, `claude-code`, `gemini-cli`, `openrouter-api`, optional `imr` and OpenJev. | done |
+| 4 | Commit DAG and provenance graph. Lineage is JSON plus git today, not a separate graph. | planned |
 
 ## License
 

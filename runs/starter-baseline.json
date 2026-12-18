@@ -1,0 +1,20 @@
+{
+  "attempt_id": "starter-baseline",
+  "branch": "main",
+  "check_output": "== syntax ==\n== program contract and protected files ==\nprotected-file guard: ok\n== regression detectors ==\nbaseline-routing-layer  ok\n  protected_file_touched  clear\n  unverified_claim  clear\nrouting-layer  ok\n  protected_file_touched  clear\n  unverified_claim  clear\ntemplate-rough-edges  ok\n  protected_file_touched  clear\n  unverified_claim  clear\n3 run(s), 0 match(es)\n== unit tests ==\n.......................................................................................................\n----------------------------------------------------------------------\nRan 103 tests in 35.149s\n\nOK\n== report ==\nchecks passed\n",
+  "checks_passed": true,
+  "commit_sha": "ee3dee4efd64499d73240aef3427862a52edc2d5",
+  "diff": "",
+  "diff_stats": {
+    "deletions": 0,
+    "files_changed": [],
+    "insertions": 0
+  },
+  "hypothesis": "Untouched tree on main after task routing, before the demo and docs.",
+  "metric": "pass",
+  "program": "program.md",
+  "task_id": "starter",
+  "timestamp": "2026-12-18T20:47:16Z",
+  "verdict": "baseline",
+  "worktree_dirty": false
+}

@@ -27,6 +27,9 @@ Keep this repository a working, dependency-light software-building loop. A chang
 - `tests/**`
 - `examples/**`
 - `runs/**`
+- `assets/**`
+- `docs/**`
+- `CONTRIBUTING.md`
 
 ### Protected
 

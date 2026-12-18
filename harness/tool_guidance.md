@@ -14,6 +14,7 @@ Core tools use the Python 3.12 standard library. Run them from the repository ro
 | `python3 tools/calibrate_openjev.py` | Optional. Score that server against labeled runs before reading its probabilities as evidence. |
 | `python3 tools/contract.py --guard` | The protected-file half of `./checks.sh`. It checks uncommitted edits and the latest commit (`HEAD^..HEAD`), and skips the root commit. |
 | `python3 tools/route_task.py` | Optional. Name an agent backend from `harness/routing.json` before editing. `rules` is always available. `imr` and OpenJev are optional and fall back to `rules`. `--mode shadow` does not change the default. |
+| `python3 tools/demo.py` | Optional. Replay the log-scanner ratchet in a temporary repository. It does not modify this worktree. |
 
 `record_run.py` does not create the git commit and does not revert it. Commit the hypothesis first, run checks, then record the verdict that matches the checks. Invoke it on a clean worktree before writing `library/lessons/lessons.jsonl`. A lesson written first is captured in the attempt diff.
 
