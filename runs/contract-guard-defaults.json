@@ -1,0 +1,20 @@
+{
+  "attempt_id": "contract-guard-defaults",
+  "branch": "cursor/contract-guard-defaults-b0f8",
+  "check_output": "== syntax ==\n== program contract and protected files ==\nprotected-file guard: ok\n== regression detectors ==\nbaseline-routing-layer  ok\n  protected_file_touched  clear\n  unverified_claim  clear\ncontract-defaults-baseline  ok\n  protected_file_touched  clear\n  unverified_claim  clear\ncontract-guard-defaults  ok\n  protected_file_touched  clear\n  unverified_claim  clear\nrouting-layer  ok\n  protected_file_touched  clear\n  unverified_claim  clear\nshowcase-demo  ok\n  protected_file_touched  clear\n  unverified_claim  clear\nstarter-baseline  ok\n  protected_file_touched  clear\n  unverified_claim  clear\ntemplate-rough-edges  ok\n  protected_file_touched  clear\n  unverified_claim  clear\n7 run(s), 0 match(es)\n== unit tests ==\n...................................................................................................................\n----------------------------------------------------------------------\nRan 115 tests in 39.184s\n\nOK\n== report ==\nchecks passed\n",
+  "checks_passed": true,
+  "commit_sha": "06e922509e3d75b469280fe0b28d010a49c264a4",
+  "diff": "",
+  "diff_stats": {
+    "deletions": 0,
+    "files_changed": [],
+    "insertions": 0
+  },
+  "hypothesis": "Protect program.md and checks.sh in the task template, and diff protected files from the baseline commit.",
+  "metric": "pass",
+  "program": "program.md",
+  "task_id": "starter",
+  "timestamp": "2026-12-18T21:59:45Z",
+  "verdict": "keep",
+  "worktree_dirty": true
+}
