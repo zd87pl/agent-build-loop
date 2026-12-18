@@ -66,6 +66,10 @@ python3 tools/route_task.py --override claude-code --prompt "Pin this task"
 
 `--scorer auto` tries `imr`, then OpenJev, then `rules`. `imr` runs when `intelligent_model_router` imports or `IMR_URL` points at `imr serve` (`POST /route`) and returns a type plus a score from 0 to 1. The type table in the config picks the backend; a score band is the fallback. OpenJev runs when `OPENJEV_URL` is set: `POST /v1/systemone` with a choice over the backends and a yes/no escalation check. If a hook is missing or errors, the command uses `rules` and writes the fallback into `why`. `--mode shadow` prints the route and leaves the default backend unchanged. `--log` appends scores, reasons, and the backend to `runs/routing.jsonl` and redacts secrets. The prompt is not stored. The log stays untracked.
 
+## Demo
+
+`python3 tools/demo.py` replays a four-attempt log-scanner ratchet in a temporary git repository. It does not modify this worktree. No API key and no install.
+
 ## When you finish an attempt
 
 Leave the branch with a commit, a run record under `runs/`, and a check result that matches the verdict. Open a pull request if the contract asked for one. Stop there.
